@@ -1,0 +1,66 @@
+name: Publish BenchView for Windows
+
+on:
+  push:
+    branches: [main]
+    paths: [updates.py]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: benchview-windows-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+          cache: pip
+      - name: Check version
+        id: version
+        run: |
+          $tag = python -c "from updates import VERSION; print('v' + VERSION)"
+          if ($tag -notmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Invalid version' }
+          $tags = @(git tag --list 'v*' | Where-Object { $_ -match '^v[0-9]+\.[0-9]+\.[0-9]+$' })
+          if ($tags -contains $tag) {
+            Write-Host "$tag already exists."
+          } else {
+            foreach ($old in $tags) {
+              if ([version]$old.Substring(1) -ge [version]$tag.Substring(1)) { throw 'Version must increase' }
+            }
+            "tag=$tag" >> $env:GITHUB_OUTPUT
+          }
+      - name: Test and package
+        if: steps.version.outputs.tag
+        run: |
+          python -m pip install -r requirements.txt
+          if ($LASTEXITCODE) {throw 'Install failed'}
+          foreach ($script in Get-ChildItem web -Filter *.js) {
+            node --check $script.FullName
+            if ($LASTEXITCODE) {throw 'Invalid JavaScript'}
+          }
+          python -m unittest discover -s tests -q
+          if ($LASTEXITCODE) {throw 'Tests failed'}
+          ./build.ps1
+      - name: Publish a new GitHub Release
+        if: steps.version.outputs.tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release create $env:TAG dist/BenchView.exe dist/BenchView.exe.sha256 使用说明.md LICENSE --target $env:GITHUB_SHA --title "BenchView $env:TAG" --generate-notes

@@ -36,7 +36,7 @@ from measurements import Recorder, validate_interval
 from presets import Presets, ui_settings, valid_name
 from updates import VERSION, check_update, version_info
 from phone_camera import PhoneCamera
-from bench_storage import data_home, import_portable
+from bench_storage import data_home, import_portable, is_installed, prepare_media, switch_data_home
 
 HERE = Path(__file__).resolve().parent
 PROGRAM = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else HERE
@@ -45,7 +45,7 @@ DEFAULTS = {'scope': '', 'dmm': ''}
 PORT = 17605
 THEMES = ('light', 'navy', 'hybrid', 'contrast')
 MEDIA_FOLDERS = {'photos': '照片', 'phone-videos': '手机录像', 'videos': '录像'}
-FOLDER_ROUTES = {'/api/' + key + '/folder': key for key in (*MEDIA_FOLDERS, 'screenshots')}
+FOLDER_ROUTES = {'/api/' + key + '/folder': key for key in (*MEDIA_FOLDERS, 'screenshots', 'data')}
 
 
 def launch(func, *args):
@@ -280,15 +280,17 @@ def screen_image(host):
 
 
 class Bench:
-    def __init__(self, home=None, drivers=None, *, auto=None):
+    def __init__(self, home=None, drivers=None, *, auto=None, media_home=None):
         if home is None:
             home = data_home(PROGRAM)
+            media_home = media_home or PROGRAM
         self.home = home
+        self.media_home = media_home or home
+        prepare_media(self.media_home)
         self.settings = home / 'devices.json'
         self.display_file = home / 'display.json'
         self.wide = dict(scope=False, dmm=False)
         self.theme = THEMES[0]
-        self.auto_update = True
         try:
             if not self.display_file.is_symlink() and self.display_file.stat().st_size <= 1024:
                 values = json.loads(self.display_file.read_text('utf-8'))
@@ -296,7 +298,6 @@ class Bench:
                     self.wide = {key: values.get(key) is True for key in self.wide}
                     if values.get('theme') in THEMES:
                         self.theme = values['theme']
-                    self.auto_update = values.get('auto_update', True) is True
         except (OSError, ValueError):
             pass
         hosts = DEFAULTS
@@ -315,10 +316,13 @@ class Bench:
         self.quit = threading.Event()
         self.last_seen = time.monotonic()
         self.pending_shots = {}
-        self.shot_folders = ScreenshotFolders(home)
-        self.folders = {key: FolderPreference(home, name, key+'-folder.json')
+        self.shot_folders = ScreenshotFolders(home, media_home=self.media_home)
+        self.folders = {key: FolderPreference(home, name, key+'-folder.json', media_home=self.media_home)
                         for key, name in MEDIA_FOLDERS.items()}
         self.folders['screenshots'] = self.shot_folders
+        default_name = '数据' if is_installed(self.media_home) else '.'
+        self.folders['data'] = FolderPreference(self.media_home, default_name, 'BenchView.data.json')
+        self.folders['data'].current = home
         self.camera = PhoneCamera(home, WWW, photos=self.folders['photos'].current,
                                   videos=self.folders['phone-videos'].current)
         self.desktop_open = False
@@ -374,7 +378,6 @@ class Bench:
             data['auto_dmm'] = self.auto_dmm
             data['wide'] = self.wide.copy()
             data['theme'] = self.theme
-            data['auto_update'] = self.auto_update
             history = self.devices['dmm'].history.copy()
             data['trend'] = [p for p in history if p[0] > since and p[0] > time.time() - 300]
             data['record'] = dict(self.rec.status(), linked_meter=self.linked_meter)
@@ -680,6 +683,27 @@ class Bench:
             raise ValueError(errors[0]['error'])
         return {'items':results, 'errors':errors}
 
+    def change_data_folder(self, target):
+        if self.rec.status()['active'] or self.active_video():
+            raise ValueError('请先停止数据记录和仪器录像，再更改数据目录')
+        folder = self.folders['data']
+        target = folder.from_text(target)
+        if target == self.home:
+            return target
+        if any(target == pref.current for key, pref in self.folders.items() if key != 'data'):
+            raise ValueError('请为数据和媒体选择不同的文件夹')
+        saved = switch_data_home(self.media_home, self.home, target)
+        with self.lock:
+            self.home = folder.current = saved
+            self.settings = saved / 'devices.json'
+            self.display_file = saved / 'display.json'
+            self.rec = Recorder(saved / 'records')
+            self.presets = Presets(saved / '设置')
+            for key, pref in self.folders.items():
+                if key != 'data':
+                    pref.config = saved / pref.config.name
+        return saved
+
     def post(self, path, data):
         self.last_seen = time.monotonic()
         if path == '/api/focus':
@@ -689,6 +713,9 @@ class Bench:
             return {'ok': self.window is not None}
         if path == '/api/data/open':
             os.startfile(str(self.home))
+            return {'ok': True}
+        if path == '/api/media/open':
+            os.startfile(str(self.media_home))
             return {'ok': True}
         if path == '/api/camera/start':
             self.camera.start(data.get('host'))
@@ -725,15 +752,17 @@ class Bench:
                 return {'folder': str(chosen)}
             if data.get('action') == 'save':
                 target = data.get('folder')
-                if kind == 'videos':
-                    with self.write_lock:
+                with self.write_lock:
+                    if kind == 'data':
+                        saved = self.change_data_folder(target)
+                    elif kind == 'videos':
                         if self.active_video():
                             raise ValueError('仪器正在录像，请先停止录像再更改保存目录')
                         saved = self.video.folder = folders.set_current(target)
-                elif kind in ('photos', 'phone-videos'):
-                    saved = self.camera.set_folder(kind, folders, target)
-                else:
-                    saved = folders.set_current(target)
+                    elif kind in ('photos', 'phone-videos'):
+                        saved = self.camera.set_folder(kind, folders, target)
+                    else:
+                        saved = folders.set_current(target)
                 return {'folder': str(saved)}
             raise ValueError('请选择或保存目录')
         with self.write_lock:
@@ -817,28 +846,24 @@ class Bench:
                 with self.lock:
                     self.rec.stop()
                 self.stop_linked()
-            elif path in ('/api/display/wide', '/api/display/theme', '/api/update/preference'):
-                values, theme, auto_update = self.wide.copy(), self.theme, self.auto_update
+            elif path in ('/api/display/wide', '/api/display/theme'):
+                values, theme = self.wide.copy(), self.theme
                 if path == '/api/display/wide':
                     key, enabled = data.get('device'), data.get('enabled')
                     if key not in ('dmm', 'scope') or type(enabled) is not bool:
                         raise ValueError('无效的宽屏设置')
                     values[key] = enabled
-                elif path == '/api/display/theme':
+                else:
                     theme = data.get('theme')
                     if theme not in THEMES:
                         raise ValueError('无效的界面主题')
-                else:
-                    auto_update = data.get('enabled')
-                    if type(auto_update) is not bool:
-                        raise ValueError('请选择是否自动检查更新')
                 with tempfile.NamedTemporaryFile(dir=self.home, delete=False) as tmp:
-                    tmp.write(json.dumps(dict(values, theme=theme, auto_update=auto_update)).encode())
+                    tmp.write(json.dumps(dict(values, theme=theme)).encode())
                 try:
                     Path(tmp.name).replace(self.display_file)
                 finally:
                     Path(tmp.name).unlink(missing_ok=True)
-                self.wide, self.theme, self.auto_update = values, theme, auto_update
+                self.wide, self.theme = values, theme
             elif path == '/api/devices':
                 hosts = check_addresses(data)
                 auto = data.get('auto_dmm', self.auto_dmm)
@@ -1122,15 +1147,20 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('--port', type=int, default=PORT)
     p.add_argument('--no-browser', action='store_true')
+    p.add_argument('--open-data', action='store_true', help='打开当前数据目录，不启动仪器服务')
     p.add_argument('--import-portable', type=Path, metavar='DIRECTORY',
                    help='首次安装时复制便携版数据，不启动仪器服务')
     args = p.parse_args()
-    home = data_home(PROGRAM)
-    with installation_in_use(home != PROGRAM):
+    installed = is_installed(PROGRAM)
+    with installation_in_use(installed):
+        home = data_home(PROGRAM)
+        if args.open_data:
+            os.startfile(str(home))
+            return
         if args.import_portable is not None:
-            if home == PROGRAM:
+            if not installed:
                 raise ValueError('请在安装版中导入便携版数据')
-            import_portable(args.import_portable, home)
+            import_portable(args.import_portable, home, media_home=PROGRAM)
             return
         serve(args, home)
 
@@ -1155,7 +1185,7 @@ def serve(args, home):
             conn.close()
         return
     with server:
-        app = server.app = Bench(home)
+        app = server.app = Bench(home, media_home=PROGRAM)
         try:
             launch(server.serve_forever)
             if not args.no_browser:

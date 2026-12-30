@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import bench
+from bench_storage import data_home
 
 if __package__:
     from . import test_bench, test_phone_video
@@ -91,6 +92,56 @@ class MediaActionTests(unittest.TestCase):
                 self.assertEqual(self.items(kind), [])
                 self.assertEqual(len(list(path.iterdir())), 2)
         self.assertEqual(self.request('/api/screenshots/folder'), defaults['screenshots'])
+
+    def test_installed_paths_and_live_data_change(self):
+        self.server.app.close()
+        program = self.home.resolve() / 'BenchView'
+        program.mkdir()
+        (program / 'BenchView.installed').write_text('BenchView.UserInstall.v1')
+        path = data_home(program, self.home / 'old')
+        app = self.server.app = bench.Bench(path, auto=False, media_home=program)
+        self.assertEqual(path, program / '数据')
+        for key, name in dict(bench.MEDIA_FOLDERS, screenshots='截图').items():
+            self.assertEqual(self.request(f'/api/{key}/folder')['default'], str(program / name))
+        self.assertEqual(app.camera.library.folder, program / '照片')
+        self.assertEqual(app.camera.videos.folder, program / '手机录像')
+        self.assertEqual(app.video.folder, program / '录像')
+        self.assertEqual(app.screenshot_folder(), program / '截图')
+        destination = self.home.resolve() / '试验台 2'
+        destination.mkdir()
+        custom = self.create_files('photos')
+        self.request('/api/display/theme', dict(theme='hybrid'))
+        with patch.object(app, 'active_video', return_value='a.mp4'):
+            self.set_folder('data', destination, 400)
+        app.rec.start(1)
+        self.set_folder('data', destination, 400)
+        app.rec.stop()
+        self.assertEqual(self.request('/api/data/folder')['folder'], str(path))
+        self.set_folder('data', destination)
+        self.assertEqual(app.rec.folder, destination / 'records')
+        self.assertEqual(app.presets.folder, destination / '设置')
+        self.assertTrue(list(app.rec.folder.glob('*.csv')))
+        self.assertEqual(app.camera.library.folder, custom)
+        self.assertEqual(data_home(program), destination)
+        with patch('bench.os.startfile', create=True) as launch:
+            self.request('/api/media/open', {'folder':'ignored'})
+            launch.assert_called_once_with(str(program))
+            self.request('/api/data/open', {})
+            launch.assert_called_with(str(destination))
+        self.request('/api/display/theme', dict(theme='navy'))
+        self.set_folder('screenshots', str(custom))
+        self.assertTrue((destination / 'screenshot-folder.json').is_file())
+        self.assertFalse((path / 'screenshot-folder.json').exists())
+        app.close()
+        app = self.server.app = bench.Bench(data_home(program), auto=False, media_home=program)
+        self.assertEqual(app.theme, 'navy')
+        self.assertEqual(app.screenshot_folder(), custom)
+        self.assertEqual(app.camera.library.folder, custom)
+        self.set_folder('data', self.request('/api/data/folder')['default'])
+        self.assertEqual(data_home(program), path)
+        self.assertEqual(app.rec.folder, path / 'records')
+        self.assertEqual(app.screenshot_folder(), custom)
+        self.assertEqual(app.theme, 'navy')
 
     def test_rename_confirm_batch_delete_and_undo(self):
         for kind, (ext, data) in MEDIA.items():

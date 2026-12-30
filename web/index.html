@@ -41,7 +41,8 @@
   <button id="navLive"><i data-i="monitor"></i>双机监测</button>
   <button id="navCamera"><i data-i="camera"></i>手机拍摄<b id="cameraDot" hidden></b></button>
   <button id="navFiles"><i data-i="folder"></i>数据记录<b id="recordDot" hidden></b></button>
-  <button id="openDataRail" title="在电脑上打开 BenchView 数据目录"><i data-i="disk"></i>数据目录</button></nav>
+  <button id="openMediaRail" title="打开程序所在文件夹，查看默认截图、照片和录像目录"><i data-i="folder"></i>媒体目录</button>
+  <button id="openDataRail" title="打开配置、仪器设置和测量记录所在目录"><i data-i="disk"></i>数据目录</button></nav>
   <div class="grow"></div>
   <div id="profileTools">
     <button id="presetSave" title="将当前参数保存成命名设置" disabled><i data-i="save"></i>保存设置</button>
@@ -355,9 +356,11 @@
     <button data-folder-settings="photos" aria-label="设置照片目录"><i data-i="folder"></i>设置照片目录<span id="currentPhotos"></span></button>
     <button data-folder-settings="phone-videos" aria-label="设置手机录像目录"><i data-i="folder"></i>设置手机录像目录<span id="currentPhoneVideos"></span></button>
     <button data-folder-settings="videos" aria-label="设置仪器录像目录"><i data-i="folder"></i>设置仪器录像目录<span id="currentVideos"></span></button>
+    <button data-folder-settings="data" aria-label="设置数据目录"><i data-i="disk"></i>设置数据目录<span id="currentData"></span></button>
    </div>
    <div class="preferences">
     <button id="themeButton" aria-haspopup="dialog"><i data-i="theme"></i>界面主题<span id="themeName"></span></button>
+    <button id="openMedia" title="打开程序所在文件夹，查看默认截图、照片和录像目录"><i data-i="folder"></i>打开媒体目录</button>
     <button id="openData"><i data-i="disk"></i>打开数据目录</button>
    </div>
    <div id="versionRow">
@@ -365,7 +368,6 @@
     <button id="checkUpdate" title="连接 GitHub 检查正式版本"><i data-i="refresh"></i><span>检查更新</span></button>
     <a id="releaseLink" target="_blank" rel="noopener noreferrer" hidden>查看发布页<i data-i="external"></i></a>
    </div>
-   <label class="check" for="autoUpdate"><input type="checkbox" id="autoUpdate">自动检查更新，仅用红点提醒</label>
    <div id="updateResult" role="status" hidden></div>
   </div>
   <div id="loginBox" hidden><a class="btn" id="openDMM" target="_blank" rel="noreferrer">打开万用表网页<i data-i="external"></i></a></div>

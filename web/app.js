@@ -86,7 +86,7 @@ function ask(title,msg,label='确认',box='',danger=false) {
   });
 }
 async function api(path,body) {
-  const timeout=path.startsWith('media/')?300000:path.startsWith('presets/')?90000:path==='screenshot/pair'?30000:path==='screenshot/prepare'?19000:body?12500:4500;
+  const timeout=path.startsWith('media/')||path==='data/folder'?300000:path.startsWith('presets/')?90000:path==='screenshot/pair'?30000:path==='screenshot/prepare'?19000:body?12500:4500;
   const res=await fetch('/api/'+path,{cache:'no-store',signal:AbortSignal.timeout(timeout),
     ...(body?{method:'POST',headers:{'Content-Type':'application/json','X-BenchView':'1'},body:JSON.stringify(body)}:{})});
   const data=await res.json();
@@ -219,7 +219,6 @@ function renderRecord(r) {
   show('warning',!!msg);text('warning',msg);
 }
 function render(s){
-  updateSchedule(s.auto_update);
   if(!$('themeDialog').open&&s.theme&&document.documentElement.dataset.theme!==s.theme)
     document.documentElement.dataset.theme=s.theme;
   const o=s.scope,d=s.dmm, online=o.online&&!failed, n=failed?0:Number(d.online)+Number(o.online);
@@ -407,7 +406,7 @@ function displayVersion(info){
   $('versionLink').href=info.url;
   show('versionLink',true);
 }
-let scheduleEnabled,updateTimer,checking=false,latest='';
+let checking=false,latest='';
 function showVersionPanel(open){
   show('updatePanel',open);
   $('brandButton').setAttribute('aria-expanded',String(open));
@@ -431,47 +430,39 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!$('updatePanel').hidden){showVersionPanel(false);$('brandButton').focus()}
 });
-function updateSchedule(enabled){
-  if(enabled===scheduleEnabled)return;
-  scheduleEnabled=enabled;
-  clearTimeout(updateTimer);
-  if(enabled)updateTimer=setTimeout(()=>checkRelease(false),2000);
-  else latest='';
-  updateBadge();
-}
 async function checkRelease(manual){
-  if(ended||checking||(!manual&&!scheduleEnabled))return;
+  if(ended||checking)return;
   checking=true;
-  clearTimeout(updateTimer);
   const button=$('checkUpdate'),result=$('updateResult');
   button.disabled=true;
   if(manual){
     show('updateResult',true);result.dataset.status='';
     result.textContent='正在检查 GitHub 正式版本…';
   }
-  let retry=false;
   try{
     const info=await api('update/check',{});
-    if(ended||(!manual&&!scheduleEnabled))return;
+    if(ended)return;
     displayVersion(info);
-    retry=info.status==='error';
-    if(!retry){
+    if(info.status!=='error'){
       latest=info.status==='available'?info.latest:'';
       updateBadge();
     }
-    if(manual||!retry){
+    if(manual||info.status==='available'){
       result.dataset.status=info.status;result.textContent=info.message;
-      show('updateResult',manual||!!latest);
+      show('updateResult',true);
     }
   }catch{
-    retry=true;
     if(manual){result.dataset.status='error';result.textContent='检查更新失败，请稍后重试。'}
   }finally{
     button.disabled=false;checking=false;
-    if(scheduleEnabled&&!ended)updateTimer=setTimeout(()=>checkRelease(false),(retry?1:6)*3600000);
   }
 }
-$('checkUpdate').onclick=()=>checkRelease(true);
+updateBadge();
+const startupCheck=setTimeout(()=>checkRelease(false),2000);
+$('checkUpdate').onclick=()=>{
+  clearTimeout(startupCheck);
+  checkRelease(true);
+};
 {
   const picker=$('themeDialog'),root=document.documentElement;
   let initial,saving=false;
@@ -509,6 +500,9 @@ for(const button of all('[data-connect]'))button.onclick=()=>$('settings').click
 $('openData').onclick=$('openDataRail').onclick=async()=>{
   try{await api('data/open',{})}catch(e){toast(e.message,true)}
 };
+$('openMedia').onclick=$('openMediaRail').onclick=async()=>{
+  try{await api('media/open',{})}catch(e){toast(e.message,true)}
+};
 $('settings').onclick=()=>action(async()=>{
   // Opening settings reads only the installed version from the local service.
   api('version').then(displayVersion).catch(()=>text('appVersion','版本暂不可用'));
@@ -516,7 +510,6 @@ $('settings').onclick=()=>action(async()=>{
   text('themeName',document.querySelector('[data-palette="'+document.documentElement.dataset.theme+'"]').textContent.trim());
   $('scopeIP').value=s.host;$('dmmIP').value=d.host;
   $('autoDmm').checked=state.auto_dmm;
-  $('autoUpdate').checked=state.auto_update;
   text('scopeDetail',s.online?'已连接'+(s.firmware?' · 固件 '+s.firmware:'')+' · SCPI 5025':s.error);
   text('meterDetail',!d.online?d.error:d.remote?'远控中'+(d.firmware?' · 固件 '+d.firmware:'')+' · '+(d.language||'TCP')+' 5025'+
     (d.buffer_capacity!=null?'\n缓冲区 '+d.buffer_count+' / '+d.buffer_capacity:''):
@@ -524,8 +517,6 @@ $('settings').onclick=()=>action(async()=>{
   if(await ask('设置','填写仪器的局域网地址，未使用的仪器可留空。','保存设置','settingsBox')){
     const scope=$('scopeIP').value.trim(), dmm=$('dmmIP').value.trim();
     const auto_dmm=$('autoDmm').checked;
-    if($('autoUpdate').checked!==state.auto_update)
-      await post('update/preference',{enabled:$('autoUpdate').checked});
     if(s.host===scope&&d.host===dmm&&auto_dmm===state.auto_dmm)return;
     await post('devices',{scope,dmm,auto_dmm});
     if(d.host!==dmm)historyData=[];

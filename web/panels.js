@@ -172,6 +172,7 @@
       togglePresets();
     }catch(e){toast('设置列表读取失败，'+e.message,true)}
   }
+  window.refreshPresets=loadPresets;
   $('presetSelect').onchange=()=>{
     localStorage.setItem(selectionKey(panelDevice()),$('presetSelect').value);
     togglePresets();

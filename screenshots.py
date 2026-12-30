@@ -130,8 +130,8 @@ try {
 class FolderPreference:
     """One remembered local directory, selected by a desktop user."""
 
-    def __init__(self, home: Path, default_name: str, filename: str):
-        self.default = home / default_name
+    def __init__(self, home: Path, default_name: str, filename: str, *, media_home=None):
+        self.default = (media_home or home) / default_name
         self.config = home / filename
         self.current = self.default
         self._picker = threading.Lock()
@@ -202,5 +202,5 @@ class FolderPreference:
 class ScreenshotFolders(FolderPreference):
     """Shared preference for individual and paired screenshots."""
 
-    def __init__(self, home: Path):
-        super().__init__(home, '截图', 'screenshot-folder.json')
+    def __init__(self, home: Path, *, media_home=None):
+        super().__init__(home, '截图', 'screenshot-folder.json', media_home=media_home)

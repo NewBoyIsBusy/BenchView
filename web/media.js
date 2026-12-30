@@ -1,6 +1,7 @@
 'use strict';
 
 const folderKinds={
+  data:{name:'数据',current:'currentData',open:['openData','openDataRail']},
   screenshots:{name:'截图',current:'currentShots',open:['openShots','fileShots']},
   photos:{name:'照片',current:'currentPhotos',open:['cameraOpen']},
   'phone-videos':{name:'手机录像',current:'currentPhoneVideos',open:['cameraVideoOpen','cameraVideoFolder']},
@@ -43,7 +44,9 @@ function displayFolder(path,kind='screenshots'){
     kind=key;
     const name=folderKinds[kind].name;
     text('folderTitle',name+'保存目录');
-    text('folderHelp',kind==='screenshots'?shotHelp:
+    text('folderHelp',kind==='data'?
+      '选择本机空文件夹。保存后，测量记录、仪器方案和软件设置会复制到这里，原件保留。截图、照片和录像仍各用原目录。':
+      kind==='screenshots'?shotHelp:
       '设置后，新'+name+'将保存到所选文件夹，列表也会切换到该目录。原有文件留在原处。');
     lock(true);error();
     field.value=original='';
@@ -74,14 +77,18 @@ function displayFolder(path,kind='screenshots'){
     e.preventDefault();
     if(pending)return;
     lock(true);error();
+    if(kind==='data')text('folderSave','正在复制…');
     try{
       const {folder}=await api(kind+'/folder',{action:'save',folder:field.value});
       displayFolder(folder,kind);dialog.close();
       toast(folderKinds[kind].name+'目录已保存 · '+folder);
-      if(kind==='videos'){mediaLibrary.videos.reset();listVideos()}
+      if(kind==='data'){
+        window.refreshPresets?.();
+        if(!$('files').hidden)listFiles();
+      }else if(kind==='videos'){mediaLibrary.videos.reset();listVideos()}
       else if(kind!=='screenshots')window.cameraFolderChanged(kind);
     }catch(e){error(e.message)}
-    finally{lock(false);if(dialog.open)field.focus()}
+    finally{lock(false);text('folderSave','保存目录');if(dialog.open)field.focus()}
   };
 })();
 

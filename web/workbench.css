@@ -92,7 +92,7 @@ header nav i svg {stroke-width:1.6}
 header .head nav button.selected {background:var(--tint);color:var(--a);font-weight:600}
 header nav .selected:after {inset:10px auto 10px -6px;height:auto;width:3px;border-radius:0;background:var(--a)}
 #cameraDot,#recordDot {position:absolute;right:10px;top:10px}
-#openDataRail {margin-top:auto}
+#openMediaRail {margin-top:auto}
 header .head #profileTools {order:0;width:auto;margin:0 6px 0 0;padding:0;gap:6px}
 #profileTools button,#profileTools select {height:30px}
 #profileTools #presetSelect {width:clamp(157px,19vw,315px);font-size:13px}
@@ -214,7 +214,7 @@ dialog p,#settingsBox fieldset div,#appVersion,#currentShots,#mediaHint,#nameLab
 #settingsBox legend {color:var(--a)}
 #dialog:has(#settingsBox:not([hidden])) {max-width:min(570px,95vw)}
 #settingsShots {flex-wrap:wrap}
-.preferences {margin-top:10px;display:grid;grid-template-columns:1.12fr 1fr;gap:10px}
+.preferences {margin-top:10px;display:grid;grid-template-columns:auto 1fr 1fr;gap:8px}
 #themeName {font-size:12px;color:var(--a)}
 body:has(#themeDialog[open]) #dialog {visibility:hidden}
 body:has(#themeDialog[open]) #dialog::backdrop {background:transparent}
@@ -307,7 +307,7 @@ body:has(#themeDialog[open]) #dialog::backdrop {background:transparent}
   header .head #profileTools {width:100%;order:12;justify-content:flex-start}
   #profileTools #presetSelect {flex:1;max-width:none}
   #profileTools button {padding:0 7px}
-  #openDataRail {display:none}
+  #openDataRail,#openMediaRail {display:none}
   .frontStage {padding:4px}
   .dock .actions {margin:0}
   #addresses span {font-size:11px}
@@ -338,6 +338,7 @@ body:has(#themeDialog[open]) #dialog::backdrop {background:transparent}
   color:var(--dim);font:12px var(--mono);text-align:left
 }
 #settingsShots button span {border-left:1px solid var(--line);padding-left:7px}
+#settingsShots [data-folder-settings=data] {grid-column:1/-1}
 @media(min-width:511px){
   #settingsBox fieldset>label:not(.check) {display:grid;grid-template-columns:105px minmax(0,1fr);align-items:center}
   #settingsBox fieldset {margin-top:9px;padding-block:9px}

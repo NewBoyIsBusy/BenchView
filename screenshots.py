@@ -72,8 +72,26 @@ def _local_folder(path: Path, *, create=False) -> Path:
     return path
 
 
-def _choose_folder(current: Path) -> str:
-    """Run the native picker in a disposable STA, without a console window."""
+def _choose_folder(current: Path, window=None) -> str:
+    """Show the picker on the desktop window's STA. Keep the web-only fallback."""
+    if window is not None:
+        import webview
+        result = None
+
+        def select():
+            nonlocal result
+            result = window.create_file_dialog(
+                webview.FileDialog.FOLDER, directory=str(current), allow_multiple=False)
+
+        try:
+            if window.native.InvokeRequired:
+                from System import Action
+                window.native.Invoke(Action(select))
+            else:
+                select()
+        except Exception as exc:
+            raise ValueError('无法打开文件夹选择器，请直接粘贴本机文件夹路径') from exc
+        return str(result[0]) if result else ''
     if os.name != 'nt':
         raise ValueError('请选择 Windows 电脑上的本地目录')
     powershell = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
@@ -110,13 +128,14 @@ try {
 
 
 class ScreenshotFolders:
-    """One local preference. Changes only take effect after saving a PNG."""
+    """Shared preference for individual and paired screenshots."""
 
     def __init__(self, home: Path):
         self.default = home / '截图'
         self.config = home / 'screenshot-folder.json'
         self.current = self.default
         self._picker = threading.Lock()
+        self._config_lock = threading.Lock()
         try:
             if not self.config.is_symlink() and self.config.stat().st_size <= 8192:
                 saved = json.loads(self.config.read_text('utf-8'))['folder']
@@ -125,7 +144,7 @@ class ScreenshotFolders:
         except (OSError, ValueError, KeyError, TypeError):
             pass
 
-    def pick(self, current: Path) -> Path:
+    def pick(self, current: Path, window=None) -> Path:
         if not self._picker.acquire(blocking=False):
             raise ValueError('已有目录选择窗口，请先完成选择')
         try:
@@ -133,7 +152,7 @@ class ScreenshotFolders:
                 start = _local_folder(current)
             except (ValueError, OSError):
                 start = self.default.parent
-            chosen = _choose_folder(start)
+            chosen = _choose_folder(start, window) if window is not None else _choose_folder(start)
             return _local_folder(Path(chosen)) if chosen else current
         finally:
             self._picker.release()
@@ -142,7 +161,31 @@ class ScreenshotFolders:
         path = selection or self.current
         return _local_folder(path, create=path == self.default)
 
+    def from_text(self, value) -> Path:
+        if not isinstance(value, str) or not value.strip() or len(value) > 2048:
+            raise ValueError('请输入已有文件夹的完整路径')
+        raw = value.strip()
+        if raw.startswith('"') and raw.endswith('"'):
+            raw = raw[1:-1]
+        if re.search(r'[\x00-\x1f\ud800-\udfff]', raw):
+            raise ValueError('文件夹路径含有无效字符')
+        return self.directory(Path(raw))
+
+    def set_current(self, value) -> Path:
+        folder = self.from_text(value)
+        try:
+            with tempfile.NamedTemporaryFile(prefix='.benchview-', dir=folder):
+                pass
+        except OSError as exc:
+            raise ValueError('这个文件夹无法写入，请选择其他目录') from exc
+        self.remember(folder)
+        return folder
+
     def remember(self, folder: Path):
+        with self._config_lock:
+            self._write_config(folder)
+
+    def _write_config(self, folder: Path):
         if folder == self.current:
             return
         info = {'folder': str(folder) if folder != self.default else None}

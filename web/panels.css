@@ -15,6 +15,10 @@ body:has(#front.scopeView:not([hidden])) main.shell{width:min(100% - 50px,1500px
 .frontStage{display:grid;place-items:center}
 #faceDMM,#faceScope{width:100%;filter:drop-shadow(0 9px 17px #0004)}
 #faceDMM{max-width:clamp(970px,calc((100dvh - 295px)*2.4839),1320px)}
+#faceDMM{position:relative}
+/* Align with the LCD opening in the DMM6500 panel's 1078 × 434 viewBox. */
+#meterInset{position:absolute;left:calc(15400% / 1078);top:calc(5400% / 434);width:calc(56000% / 1078);height:calc(33600% / 434);background:black}
+#meterInset #meterScreenWrap{height:100%;border-radius:0;outline:0}
 #faceScope{max-width:clamp(1080px,calc((100dvh - 282px)*2.069),1500px)}
 #meterFace{display:block;width:100%;height:auto;user-select:none;overflow:hidden;border-radius:3px;stroke:none;fill:black;stroke-width:1;line-height:normal}
 #profileTools{display:flex;align-items:center;gap:7px;margin-right:12px}
@@ -60,6 +64,14 @@ body:has(#front.scopeView:not([hidden])) main.shell{width:min(100% - 50px,1500px
 #meterDots g:hover circle{stroke:#19d6fc;stroke-width:2}
 #zdsDisplay #screenWrap{height:100%;width:100%;min-height:0;display:block;position:relative;margin:0;aspect-ratio:auto;outline:0;border-radius:0}
 #zdsDisplay #screenWrap:fullscreen{width:100vw;height:100vh;background:#000}
+#frontWide svg{width:17px;height:17px}
+#frontWide[aria-pressed=true]{background:#153530;color:var(--a);border-color:#285a51}
+#wideDisplay{width:min(100%,max(420px,calc((100dvh - 290px)*5/3)));aspect-ratio:5/3;margin:auto}
+#wideDisplay #screenWrap,#wideDisplay #meterScreenWrap{width:100%;height:100%;min-height:0;margin:0;border-radius:0}
+#front:fullscreen #wideDisplay{width:min(100%,calc((100dvh - 132px)*5/3))}
+#wideDisplay #screenWrap:fullscreen{width:100vw;height:100dvh;background:#000}
+@media(max-width:1030px){#wideDisplay{width:min(100%,max(420px,calc((100dvh - 363px)*5/3)))}}
+@media(max-width:700px){#scopeActions{flex-wrap:wrap}#scopeActions button{gap:5px}}
 #noScreen{color:#c4cbd4}
 .frontfoot{padding:15px 0 0;min-height:42px}
 .instrumentNote{font-size:13px;color:var(--dim);min-width:0;flex-wrap:wrap}
@@ -90,4 +102,5 @@ body:has(#front.scopeView:not([hidden])) main.shell{width:min(100% - 50px,1500px
  #front{padding-bottom:12px}#front:fullscreen{padding:0 8px 7px}
 }
 @media(max-width:540px){.frontStage{display:block;overflow:auto}#faceDMM{min-width:660px}#faceScope{min-width:900px}#toast{width:max-content;max-width:90%}.head nav{gap:6px}nav button{padding:0 3px}.head{gap:4px}}
-@media(max-width:375px){#faceIP{display:none}}
+@media(max-width:500px){.frontbar{height:auto;min-height:43px;flex-wrap:wrap;padding:4px 0}.frontbar .grow{flex-basis:calc(100% - 165px)}}
+@media(max-width:375px){#faceIP{display:none}.frontbar .grow{flex-basis:70%}}

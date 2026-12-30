@@ -1,152 +1,81 @@
 'use strict';
 (() => {
   const scopeCard=$('scopeCard'), face=$('meterFace'), screenWrap=$('screenWrap');
-  let view='DMM',page=2,pageKey='',saving=false;
-  const ns='http://www.w3.org/2000/svg';
-  const functions=[
-    ['DCV','VOLT:DC','DC VOLTAGE'],['DCI','CURR:DC','DC CURRENT'],['2W Ω','RES','2W RESISTANCE'],['Freq','FREQ','FREQUENCY'],['Temp','TEMP','TEMPERATURE'],
-    ['ACV','VOLT:AC','AC VOLTAGE'],['ACI','CURR:AC','AC CURRENT'],['4W Ω','FRES','4W RESISTANCE'],['Period','PER','PERIOD'],['Cap','CAP','CAPACITANCE'],
-    ['Digi V',null],['Digi I',null],['Cont','CONT','CONTINUITY'],['Diode','DIOD','DIODE'],['Ratio',null]
-  ];
-  const panelTitles=['HOME','RANGE','FUNCTIONS','STATISTICS','SYSTEM'];
-  const terminalName=d=>d.terminals==='rear'?'Rear':d.terminals==='front'?'Front':'—';
-  const lamp=(id,on)=>$(id).setAttribute('fill',on?'#36fc33':'#bdc6bd');
-  const element=(parent,name,attrs={},label)=>{
-    const item=document.createElementNS(ns,name);
-    Object.entries(attrs).forEach(([k,v])=>item.setAttribute(k,v));
-    if (label!==undefined)item.textContent=label;
-    parent.append(item);
-    return item;
-  };
-  function label(x,y,content,size=15,color='#ddd',bold=false) {
-    return element($('meterPage'),'text',{x,y,'font-size':size,fill:color,'font-weight':bold?'bold':'normal'},content);
+  let wide=false,displayKey='';
+  let view='DMM',saving=false;
+
+  // The display itself is always a frame from the meter. Local controls live
+  // in their own dialog and never cover or redraw a saved instrument frame.
+  function updateLamps(d){
+    const ok=d.online&&!failed;
+    for(const [id,on] of [['meterPower',ok],['lampFront',ok&&d.terminals==='front'],['lampRear',ok&&d.terminals==='rear']])
+      $(id).setAttribute('fill',on?'#36fc33':'#bdc6bd');
+    face.querySelector('[data-hard="TRIGGER"]').setAttribute('aria-disabled',$('single').disabled);
   }
-  function btn(x,y,w,title,command,on=false,disabled=false,help=''){
-    const t=element($('meterPage'),'g',{transform:'translate('+x+' '+y+')'});
-    const g=element(t,'g',{class:'soft',role:'button',tabindex:disabled?-1:0,'data-task':command,'aria-label':title,'aria-disabled':disabled});
-    element(g,'title',{},help||title);
-    element(g,'rect',{width:w,height:36,rx:5,fill:'url(#lcdKey)',stroke:'#232323'});
-    element(g,'text',{x:w/2,y:23,'font-weight':'bold','font-size':title.length>8?13:15.4,'text-anchor':'middle',fill:on?'#ffe628':disabled?'#555':'#101010'},title);
-  }
-  function meterScreen(d){
-    const ok=d.online&&!failed, local=ok&&!d.remote,number=ok&&Number.isFinite(d.value);
-    const v=number?d.value:null;
-    text('meterLink',local?'LAN':ok?'TCPIP':'OFFLINE');
-    text('meterStatus',!ok?'离线':d.continuous?'连续测量':d.status||'');
-    $('meterStatus').setAttribute('fill',!ok||!d.live?'#ffd174':'#ddd');
-    text('meterRun',!ok||local?'—':d.continuous?'RUN':/EMPTY|IDLE|ABORTED/.test(d.trigger)?'IDLE':'BUSY');
-    $('bufferLevel').setAttribute('width',Math.min(48,Math.floor(48*(d.buffer_count||0)/(d.buffer_capacity||1))));
-    text('meterMode',ok&&!local?(functions.find(i=>i[1]===d.function)?.[2]||'MEASUREMENT')+': '+terminalName(d):'DMM6500');
-    text('meterImpedance',ok?d.impedance||'':'');
-    text('meterZero',ok&&d.autozero?'AZERO':'');
-    text('meterSign',!number?'':v<0?'−':'+');
-    let read=local?'未启用远控':'—';
-    if(number) {
-      const a=Math.abs(v);
-      if(d.range&&d.range>=1&&d.range<=1000&&['V','Ω','A'].includes(d.unit)&&a<10000){
-        read=a.toFixed(Math.max(0,6-Math.round(Math.log10(d.range))))+d.unit;
-      }else read=eng(a,d.unit,7,true).join('');
+  function meterMenu(key){
+    if(!key||!state||busy)return;
+    const d=state.dmm;
+    if(key==='HELP')return ask('万用表面板','屏幕显示 DMM6500 的实机画面。FUNCTION 选择测量功能，MENU 选择量程，TRIGGER 单次测量，HOME 打开测量控制，APPS 查看统计。更改功能或量程前请先停止连续采样。\n\n如需操作触摸屏，请在原机网页打开 Virtual Front Panel。','知道了','loginBox');
+    if(key==='EXIT')return;
+    if(key==='TRIGGER'){
+      if($('single').disabled)return toast(d.continuous?'请先停止连续测量':'请先连接万用表并启用远控');
+      return $('single').click();
     }
-    text('meterValue',read);
-    $('meterValue').setAttribute('font-size',local?38:Math.min(76,Math.round(775/read.length)));
-    text('meterRange',ok&&d.range?fmt(d.range,d.unit).replace(' ',''):'—');
-    text('meterAuto',!ok||!d.ranges?.length?'—':d.auto?'Auto':'Manual');
-    text('meterTime',local?'已保留原机状态，启用远控后可读取数据':number&&d.sample_time?'仪器时间  '+stamp(d.sample_time):'');
-    lamp('screenLED',ok);lamp('meterPower',ok);lamp('lampFront',ok&&d.terminals==='front');lamp('lampRear',ok&&d.terminals==='rear');
-    for(const name of ['RANGE','TRIGGER']){
-      const disabled=!ok||local||busy||!!d.continuous||(name==='RANGE'&&!d.ranges?.length);
-      face.querySelector('[data-hard="'+name+'"]').setAttribute('aria-disabled',disabled);
-    }
-    renderPage(d);
-  }
-  function go(p){page=p;pageKey='';renderPage(state?.dmm||{})}
-  function renderPage(d) {
-    const live=d.online&&d.remote&&!failed,lock=busy||!live||d.continuous||!modes[d.function];
-    const signature=[page,d.function,live,d.auto,d.range,d.continuous,lock,d.unit,d.ranges?.join(','),d.terminals].join('|');
-    if(signature===pageKey&&page!==3&&page!==4){
-      if(page===0)text('homeCount',String(d.buffer_count??'—'));
-      return;
-    }
-    pageKey=signature;
-    text('lcdTitle',panelTitles[page]);
-    Array.from($('meterDots').children).forEach((g,i)=>g.lastElementChild.setAttribute('fill',page===i?'#eee':'#080808'));
-    $('meterPage').replaceChildren();
-    if(page===2){
-      functions.forEach(([caption,f],i)=>{
-        const disabled=lock||!f;
-        btn(203+i%5*98,256+Math.floor(i/5)*45,71,caption,f?'func/'+f:'unavailable',!!f&&f===d.function,disabled,
-          !f?'请在原机面板操作':d.continuous?'请先停止连续测量':modes[f]);
-      });
-    }else if(page===1){
-      if(!d.ranges?.length){label(177,304,'当前功能不提供手动量程。');btn(178,330,115,'Functions','page/2');return}
-      const levels=[['auto','Auto'],...d.ranges.map(v=>[v,fmt(v,d.unit)])];
-      levels.forEach(([v,title],i)=>btn(176+(i%5)*106,256+Math.floor(i/5)*45,94,title,'range/'+v,v==='auto'?d.auto:!d.auto&&v===d.range,lock));
-      if(d.continuous)label(180,374,'更改量程前，请先停止连续测量。',13,'#ffd174');
-    }else if(page===0){
-      label(176,273,'测量功能',14,'#99a9b7');label(347,273,'量程',14,'#99a9b7');label(540,273,'缓冲区读数',14,'#99a9b7');
-      label(176,305,modes[d.function]||'—',21,'#77e375',true);label(347,305,fmt(d.range,d.unit),21,'#77e375',true);
-      label(540,305,String(d.buffer_count??'—'),21,'#77e375',true).id='homeCount';
-      btn(176,337,114,'Functions','page/2');btn(306,337,114,'Range','page/1');btn(436,337,114,'Single','single',false,lock);
-      btn(566,337,114,d.continuous?'Stop':'Continuous','continuous',d.continuous,!live||busy);
-    }else if(page===3){
+    if(key==='APPS'){
       const values=historyData.filter(([t])=>state.now-t<=60).map(p=>p[1]);
-      const nums=values.length?[Math.min(...values),values.reduce((a,b)=>a+b,0)/values.length,Math.max(...values)]:[null,null,null];
-      ['MIN','AVG','MAX'].forEach((n,i)=>{
-        label(177+i*177,278,n,15,'#aaa',true);
-        label(177+i*177,314,fmt(nums[i],d.unit,6),21,'#65e566',true);
-      });
-      label(177,362,'最近 60 秒  ·  '+values.length+' 条新读数',15);
+      const stats=values.length?'最小值　'+fmt(Math.min(...values),d.unit,6)+'\n平均值　'+fmt(values.reduce((a,b)=>a+b,0)/values.length,d.unit,6)+'\n最大值　'+fmt(Math.max(...values),d.unit,6):'暂无新读数';
+      return ask('万用表统计 · 近 60 秒',stats+'\n\n共 '+values.length+' 条新读数','关闭','loginBox');
+    }
+    const dialog=$('meterMenu'),buttons=$('meterMenuActions');
+    const kind=key==='MENU'?'range':'mode';
+    const home=key==='HOME';
+    text('meterMenuTitle',home?'万用表控制':kind==='range'?'选择量程':'测量功能');
+    buttons.replaceChildren();
+    function add(label,handler,disabled=false,selected=false){
+      const button=document.createElement('button');
+      button.textContent=label;button.disabled=disabled;
+      if(selected)button.className='accent';
+      button.onclick=()=>{dialog.close();handler()};
+      buttons.append(button);
+    }
+    const disabled=!d.online||failed||!d.remote;
+    let hint=disabled?'请先连接万用表并启用远控。':d.continuous?'请先停止连续测量，再更改功能或量程。':'';
+    if(home){
+      add('测量功能',()=>meterMenu('FUNCTION'));
+      add('量程',()=>meterMenu('MENU'));
+      add('单次测量',()=>$('single').click(),$('single').disabled);
+      add(d.continuous?'停止测量':'连续测量',()=>$('continuous').click(),$('continuous').disabled);
     }else{
-      label(177,277,'DMM6500     '+(d.firmware||''),19,'#66e46b',true);
-      label(177,308,(d.host||'')+'     TCP 5025     '+(d.language||''),16);
-      label(177,335,d.remote?'defbuffer1      '+d.buffer_count+' / '+d.buffer_capacity:d.status||d.error||'连接中',14);
-      label(177,366,'按 HELP 查看面板操作。',14,'#aaa');
-    }
-  }
-  panelTitles.forEach((name,i)=>{
-    const g=element($('meterDots'),'g',{'data-task':'page/'+i,tabindex:0,role:'button','aria-label':name+' 页面'});
-    element(g,'title',{},name);element(g,'rect',{x:381+i*18,y:219,width:18,height:24,fill:'transparent'});
-    element(g,'circle',{cx:390+i*18,cy:230,r:4.3,stroke:'#444',fill:'#111'});
-  });
-  function press(el){
-    if(!el||!state||busy)return;
-    if(el.getAttribute('aria-disabled')==='true'){
-      toast(el.dataset.task==='unavailable'?'此功能请在万用表原机面板上操作':!state.dmm.remote?'请先启用万用表远控':state.dmm.continuous?'请先停止连续测量':'当前状态不支持此操作');return;
-    }
-    const hard=el.dataset.hard;
-    if(hard){
-      if(hard==='HELP')return ask('万用表面板','FUNCTION 选择测量功能，MENU 或 Range 选择量程，TRIGGER 单次测量。HOME 查看测量主页，APPS 查看统计，EXIT 返回功能页。ENTER 切换到当前页的下一个可用操作。\n\n这是本机模拟面板。端子和电源仅显示状态，Digi V、Digi I、Ratio 请在原机上操作。\n\n「截图到电脑」直接读取万用表实际屏幕，无需启用远控。\n\n原机网页中点击 Virtual Front Panel，出厂用户名和密码均为 admin，改过密码请使用当前密码。','知道了','loginBox');
-      if(hard==='TRIGGER')return $('single').click();
-      if(hard==='ENTER'){
-        const first=face.querySelector('#meterPage g[data-task][aria-disabled="false"]');
-        if(first)first.focus();else go(2);
-        return;
+      const control=$(kind);
+      for(const option of control.options){
+        if(!option.value||option.textContent==='—')continue;
+        const value=option.value,label=option.textContent;
+        add(label,()=>{
+          if(d.host!==state.dmm.host||d.function!==state.dmm.function||control.disabled)return toast('万用表状态已变化，请重新选择');
+          if(value===control.value)return;
+          if(kind==='range')changeRange(value,label);else changeMode(value);
+        },control.disabled,option.selected);
       }
-      return go(({HOME:0,MENU:1,RANGE:1,APPS:3,EXIT:2,FUNCTION:2})[hard]??2);
+      if(!hint&&!buttons.children.length)hint='当前功能不提供手动量程。';
     }
-    const [task,key]=el.dataset.task.split('/');
-    if(task==='page')go(Number(key));
-    if(task==='func'&&key!==state.dmm.function)changeMode(key);
-    if(task==='range'){
-      if((key==='auto'&&state.dmm.auto)||(!state.dmm.auto&&Number(key)===state.dmm.range))return go(2);
-      changeRange(key,key==='auto'?'自动':fmt(Number(key),state.dmm.unit));
-    }
-    if(task==='single'||task==='continuous')$(task).click();
+    text('meterMenuHint',hint);show('meterMenuHint',!!hint);
+    dialog.showModal();
   }
-  face.addEventListener('click',e=>press(e.target.closest('[data-task],[data-hard]')));
+  $('meterMenuClose').onclick=()=>$('meterMenu').close();
+  face.addEventListener('click',e=>meterMenu(e.target.closest('[data-hard]')?.dataset.hard));
   face.addEventListener('keydown',e=>{
-    if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)press(e.target.closest('[data-task],[data-hard]'))}
-    if(e.key==='Escape')go(2);
+    if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)meterMenu(e.target.closest('[data-hard]')?.dataset.hard)}
   });
 
   function updateFace(){
     togglePresets();
+    placeDisplays();
     window.meterLiveRefresh?.();
     if (!state)return;
     const meter=view==='DMM', d=state.dmm,o=state.scope, current=meter?d:o;
     const valid=current.online&&!failed;
-    meterScreen(d);
-    if(view==='Scope')window.zdsUpdate?.(o,busy||failed||!valid);
+    updateLamps(d);
+    if(view==='Scope'&&!wide)window.zdsUpdate?.(o,busy||failed||!valid);
     statusBadge('faceOnline',valid,meter?(valid?(d.remote?'远控中':'已识别'):'离线'):scopeLabel(state));
     text('faceIP',current.host);
     show('faceWeb',!!current.host);
@@ -154,7 +83,8 @@
     $('captureMeter').disabled=saving||busy||failed||!d.online;
     $('savePC').disabled=saving||busy||(meter?$('captureMeter').disabled:$('capture').disabled);
     $('savePC').title=$(meter?'captureMeter':'capture').title+'（Ctrl+S）';
-    for(const id of ['frontRange','frontSingle','frontContinuous'])show(id,!!d.remote);
+    show('frontRange',!!d.remote);
+    for(const id of ['frontSingle','frontContinuous'])show(id,!!d.remote);
     $('frontSingle').disabled=$('single').disabled;
     $('frontContinuous').disabled=$('continuous').disabled;
     $('frontRange').disabled=$('range').disabled;
@@ -164,7 +94,7 @@
     text('faceStatus',!valid?current.error||'连接不可用':meter&&!d.remote?'万用表 · 仅识别设备':meter?
          (modes[d.function]||'测量')+'  ·  '+(Number.isFinite(d.value)?fmt(d.value,d.unit,8):'—'):
          '时基  '+fmt(o.timebase,'s')+'/div  ·  '+fmt(o.sample_rate,'Sa/s'));
-    text('faceExtra',!valid?'':meter&&!d.remote?'保留当前档位、量程和触发方式':meter?(d.status||'')+'  ·  '+(d.terminals==='rear'?'后面板':'前面板'):'滚轮调节旋钮，点击中心按下');
+    text('faceExtra',!valid?'':meter&&!d.remote?'保留当前档位、量程和触发方式':meter?(d.status||'')+'  ·  '+(d.terminals==='rear'?'后面板':'前面板'):wide?'原屏 · Ctrl+S 截图':'滚轮调节旋钮，点击中心按下');
   }
   let presets=[],presetView;
   const deviceNames={scope:'示波器',dmm:'万用表'};
@@ -331,7 +261,7 @@
       updateFace();
       if(device==='scope'&&!lastFrame)throw new Error('请等待示波器画面');
       const payload=device==='scope'?{device,frame:lastFrame}:{device,host:state.dmm.host};
-      if(device==='dmm'&&view==='Live'&&$('dmmScreen').dataset.frame)payload.frame=$('dmmScreen').dataset.frame;
+      if(device==='dmm'&&$('dmmScreen').dataset.frame)payload.frame=$('dmmScreen').dataset.frame;
       await promptScreenshot(payload);
     }catch(e){toast('截图未保存，'+e.message,true)}
     finally{saving=false;updateFace()}
@@ -369,7 +299,7 @@
   $('fileShots').onclick=$('openShots').onclick=async()=>{
     try{await api('screenshots/open',{})}catch(e){toast(e.message,true)}
   };
-  $('frontRange').onclick=()=>go(1);
+  $('frontRange').onclick=()=>meterMenu('MENU');
   $('frontSingle').onclick=()=>$('single').click();
   $('frontContinuous').onclick=()=>$('continuous').click();
   $('frontMonitor').onclick=()=>{navigate('Live');$('channels').scrollIntoView({behavior:'smooth',block:'center'})};
@@ -379,6 +309,28 @@
   }
   $('faceExpand').onclick=()=>toggleFull($('front'));
   $('frontZoom').onclick=()=>toggleFull(screenWrap);
+  function placeDisplays(){
+    const scope=view==='Scope',meter=view==='DMM';
+    wide=!!state?.wide?.[panelDevice()];
+    $('frontWide').disabled=!state||busy||failed;
+    const key=view+wide;
+    if(displayKey===key)return;
+    displayKey=key;
+    show('faceScope',scope&&!wide);
+    show('faceDMM',meter&&!wide);
+    show('wideDisplay',wide);
+    // Move existing screen nodes, preserving each stream and the dual monitor's display choice.
+    if(scope)$(wide?'wideDisplay':'zdsDisplay').append(screenWrap);
+    else if(screenWrap.parentElement!==scopeCard)scopeCard.insertBefore(screenWrap,scopeCard.querySelector('.scopeActions'));
+    const raw=$('meterScreenWrap');
+    if(meter)$(wide?'wideDisplay':'meterInset').append(raw);
+    else if(raw.parentElement!==$('meterReadout').parentElement)$('meterReadout').before(raw);
+    show('meterScreenWrap',meter||$('meterOriginal').getAttribute('aria-pressed')==='true');
+    $('frontWide').setAttribute('aria-pressed',String(wide));
+    $('frontWide').lastElementChild.textContent=wide?'退出宽屏':'宽屏';
+    $('frontWide').title=wide?'返回仿真面板':'隐藏仿真面板，等比显示仪器原屏';
+  }
+  $('frontWide').onclick=()=>action(()=>post('display/wide',{device:panelDevice(),enabled:!wide}));
   document.addEventListener('fullscreenchange',()=>{
     $('faceExpand').title=document.fullscreenElement?'退出全屏（Esc）':'面板全屏';
     (document.fullscreenElement||document.body).append($('toast'));
@@ -388,11 +340,8 @@
     const physical=tab==='DMM'||tab==='Scope';
     show('front',physical);show('files',tab==='Files');show('live',tab==='Live');
     show('camera',tab==='Camera');show('profileTools',tab!=='Camera');
-    show('faceScope',tab==='Scope');show('faceDMM',tab==='DMM');
     show('dmmActions',tab==='DMM');show('scopeActions',tab==='Scope');
     $('front').classList.toggle('scopeView',tab==='Scope');
-    if(tab==='Scope')$('zdsDisplay').append(screenWrap);
-    else if(screenWrap.parentElement!==scopeCard)scopeCard.insertBefore(screenWrap,scopeCard.querySelector('.scopeActions'));
     all('nav button').forEach(btn=>{
       btn.classList.toggle('selected',btn.id==='nav'+tab);btn.setAttribute('aria-pressed',String(btn.id==='nav'+tab))
     });

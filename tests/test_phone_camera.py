@@ -98,6 +98,28 @@ class PhoneCameraTests(unittest.TestCase):
             self.camera.image()
         self.assertEqual(self.camera.details()["photos"], [item])
 
+    def test_original_video_on_both_pairing_links(self):
+        from test_phone_video import movie
+        from phone_video import MAX_VIDEO_BYTES
+        raw = movie()
+        self.request('/phone/video', raw, auth=False, status=403)
+        self.request('/phone/video', raw, status=400)
+        self.assertFalse(self.camera.details()['videos'])
+        for index, endpoint in enumerate((self.live, self.basic), 1):
+            self.assertEqual(self.request('/phone/status', endpoint=endpoint)['max_video_bytes'],
+                             MAX_VIDEO_BYTES)
+            fields = {'X-Photo-Name': quote('测试录像'), 'Content-Type': 'video/mp4',
+                      'X-Photo-Id': f'{index:032x}'}
+            item = self.request('/phone/video', raw, endpoint=endpoint, headers=fields)['video']
+            self.assertEqual(self.camera.summary()['latest_video'], item['id'])
+            self.assertEqual(self.camera.summary()['video_count'], index)
+            self.assertEqual((self.home / '手机录像' / item['name']).read_bytes(), raw)
+            self.assertEqual(self.request('/phone/video', raw, endpoint=endpoint,
+                                          headers=fields)['video'], item)
+            self.request('/api/camera/video?id=' + item['id'], endpoint=endpoint, status=404)
+        self.assertEqual(len(self.camera.details()['videos']), 2)
+        self.assertEqual(self.camera.summary()['count'], 0)
+
     def test_reject_missing_wrong_or_cross_origin_authorization(self):
         self.request("/phone/status", auth=False, status=403)
         self.request("/phone/photo", b"", auth=False, status=403)

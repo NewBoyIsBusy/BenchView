@@ -181,7 +181,23 @@ input[type=text]{color:var(--fg);font:15px var(--mono);cursor:text}
 .shotLocation{display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:#c5cfdf;font-size:13px}
 .shotLocation button{height:29px;font-size:12px;padding:0 9px;gap:6px}
 #shotFolderDefault{color:var(--a);background:none;border-color:transparent;padding:0}
-#shotFolderPath{font:13px/1.55 var(--mono);color:var(--fg);overflow-wrap:anywhere;max-height:5em;overflow:auto;margin-top:5px}
+#shotFolderPath,#folderInput{font:13px/1.55 var(--mono);color:var(--fg);min-width:0;width:100%;height:39px}
+#shotFolderPath{margin-top:7px}
+#folderDialog{max-width:min(570px,94vw);max-height:94dvh;overflow-y:auto}
+#folderDialog .heading>i,#folderReset,#setShots i,#liveShots i{color:var(--a)}
+#folderDialog label{font-size:13px;color:#c5cfdf}
+.folderEntry,#settingsShots{display:flex;align-items:center;gap:10px}
+.folderEntry{margin-top:8px}
+#folderBrowse{height:39px}
+#folderReset{padding:0;background:none;border-color:transparent}
+#folderError{color:#ffac94;font-size:13px;margin-top:10px;overflow-wrap:anywhere}
+#settingsShots{margin-top:17px;border-top:1px solid var(--line);padding-top:14px}
+#currentShots{flex:1;min-width:0;font:12px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#aebed3}
+#liveShots{height:30px;font-size:12px;padding:0 9px}
+#meterMenuActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#meterMenu{max-height:92dvh;overflow-y:auto}
+@media(max-width:740px){#openShots{display:none}#liveShots i{display:none}.frontbar #faceIP{display:none}}
+@media(max-width:540px){#liveShots{height:28px;padding:0 5px;font-size:11px}.scope .heading a{display:none}#folderBrowse i{display:none}#folderDialog .dialogbody{padding:0 14px 15px}#folderBrowse{padding:0 8px;font-size:12px}}
 #sourceField,#nameLabel{display:block;font-size:13px;color:#c5cfdf;margin-bottom:8px}
 #sourceField select{display:block;width:100%;margin:8px 0 16px}
 .filename{display:flex;align-items:center;gap:10px;padding-right:12px;background:#141c26;border:1px solid #3f5066;border-radius:7px}

@@ -4,7 +4,7 @@
   let host='',problem='',running=null,timer,displayUrl='';
 
   function visible(){
-    return !ended&&!$('live').hidden&&!document.hidden&&!wrap.hidden&&
+    return !ended&&!document.hidden&&!wrap.hidden&&(!$('live').hidden||(!$('front').hidden&&$('front').contains(wrap)))&&
       (!document.fullscreenElement||document.fullscreenElement.contains(wrap));
   }
   function clearFrame(){

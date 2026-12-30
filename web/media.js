@@ -1,15 +1,65 @@
 'use strict';
 
 // A user may spend minutes in the native Windows folder picker.
-async function chooseShotFolder(id,action){
-  if(action==='reset')return api('screenshot/folder',{id,action});
-  const res=await fetch('/api/screenshot/folder',{method:'POST',cache:'no-store',
-    signal:AbortSignal.timeout(315000),headers:{'Content-Type':'application/json','X-BenchView':'1'},
-    body:JSON.stringify({id,action})});
+async function browseFolder(folder){
+  const res=await fetch('/api/screenshots/folder',{method:'POST',cache:'no-store',
+    headers:{'Content-Type':'application/json','X-BenchView':'1'},
+    body:JSON.stringify({action:'choose',folder})});
   const data=await res.json();
   if(!res.ok)throw new Error(data.error||'无法选择截图目录');
-  return data;
+  return data.folder;
 }
+
+function displayFolder(path){
+  for(const button of all('[data-shot-settings]'))button.title='设置截图目录 · '+path;
+  for(const id of ['openShots','fileShots'])$(id).title='打开截图目录 · '+path;
+  text('currentShots',path);
+  $('currentShots').title=path;
+}
+
+(() => {
+  const dialog=$('folderDialog'),field=$('folderInput'),browse=$('folderBrowse');
+  let original='',pending=false;
+  function lock(locked){
+    pending=locked;
+    for(const el of dialog.querySelectorAll('button,input'))el.disabled=locked;
+  }
+  function error(msg=''){text('folderError',msg);show('folderError',!!msg)}
+  function close(){if(!pending)dialog.close()}
+  async function open(){
+    if(pending||dialog.open)return;
+    lock(true);error();
+    try{
+      const current=await api('screenshots/folder');
+      field.value=current.folder;original=current.default;
+      displayFolder(current.folder);
+      lock(false);dialog.showModal();field.focus();field.select();
+    }catch(e){lock(false);toast(e.message,true)}
+  }
+  for(const button of all('[data-shot-settings]'))button.onclick=open;
+  api('screenshots/folder').then(data=>displayFolder(data.folder)).catch(()=>{});
+  dialog.oncancel=e=>{if(pending)e.preventDefault()};
+  $('folderCancel').onclick=$('folderClose').onclick=close;
+  field.oninput=()=>error();
+  $('folderReset').onclick=()=>{field.value=original;error();field.focus();field.select()};
+  browse.onclick=async()=>{
+    if(pending)return;
+    lock(true);error();browse.querySelector('span').textContent='选择中…';
+    try{field.value=await browseFolder(field.value)}
+    catch(e){error(e.message)}
+    finally{lock(false);browse.querySelector('span').textContent='选择文件夹';field.focus()}
+  };
+  $('folderForm').onsubmit=async e=>{
+    e.preventDefault();
+    if(pending)return;
+    lock(true);error();
+    try{
+      const {folder}=await api('screenshots/folder',{action:'save',folder:field.value});
+      displayFolder(folder);dialog.close();toast('截图目录已保存 · '+folder);
+    }catch(e){error(e.message)}
+    finally{lock(false);if(dialog.open)field.focus()}
+  };
+})();
 
 // A pending PNG is a copy of the selected frame on the PC. The preview and
 // eventual file address that same copy, even if the instrument has moved on.
@@ -28,13 +78,13 @@ function mediaDialog({title,shot,record,submit}){
   input.value='';
   if(shot){
     const preview=$('shotPreview');
-    text('shotFolderPath',shot.folder);
+    $('shotFolderPath').value=shot.folder;
     preview.onload=()=>text('mediaHint',preview.naturalWidth+' × '+preview.naturalHeight+' PNG · 回车保存，同名自动编号。保存后两台仪器共用此截图目录。');
     preview.onerror=()=>text('mediaHint','预览加载失败，请取消后重新截图。');
     preview.src='/api/screenshot/preview?id='+encodeURIComponent(shot.id);
   }else{
     const s=!!state.screen,d=!!state.dmm.remote;
-    const preferred=!$('live').hidden&&s&&d?'both':!$('front').hidden&&!$('faceDMM').hidden&&d?'dmm':s?'scope':'dmm';
+    const preferred=!$('live').hidden&&s&&d?'both':$('navDMM').getAttribute('aria-pressed')==='true'&&d?'dmm':s?'scope':'dmm';
     source.replaceChildren();
     for(const [key,label,enabled] of [['scope','示波器屏幕',s],['dmm','万用表读数',d],['both','双机同屏 · 波形和万用表读数',s&&d]]){
       const option=new Option(label,key);option.disabled=!enabled;source.add(option);
@@ -59,7 +109,7 @@ function mediaDialog({title,shot,record,submit}){
   input.oninput=()=>show('mediaError',false);
   function lock(flag,picking=false){
     inFlight=flag;
-    for(const id of ['mediaDefault','mediaClose','mediaCancel','mediaConfirm','mediaName','videoSource','shotFolderChoose','shotFolderDefault'])$(id).disabled=flag;
+    for(const id of ['mediaDefault','mediaClose','mediaCancel','mediaConfirm','mediaName','videoSource','shotFolderChoose','shotFolderDefault','shotFolderPath'])$(id).disabled=flag;
     text('shotFolderLabel',picking?'选择中…':'选择文件夹');
     text('mediaConfirm',flag&&!picking?(shot?'保存中…':'启动中…'):confirmLabel);
   }
@@ -67,8 +117,8 @@ function mediaDialog({title,shot,record,submit}){
     if(!shot||inFlight)return;
     lock(true,true);show('mediaError',false);
     try{
-      const response=await chooseShotFolder(shot.id,action);
-      text('shotFolderPath',response.folder);
+      const field=$('shotFolderPath');
+      field.value=action==='reset'?(await api('screenshots/folder')).default:await browseFolder(field.value);
     }catch(error){
       text('mediaError',error.message||'无法选择截图目录');show('mediaError',true);
     }finally{
@@ -114,8 +164,9 @@ async function promptScreenshot(payload){
   try{
     result=await mediaDialog({
       title:payload.device==='scope'?'保存示波器原屏截图':'保存万用表原屏截图',shot,
-      submit:name=>api('screenshot',{id:shot.id,name})
+      submit:name=>api('screenshot',{id:shot.id,name,folder:$('shotFolderPath').value})
     });
+    if(result&&!result.warning)displayFolder(result.folder);
     if(result)toast('已保存至 '+result.folder+'\\'+result.name+(result.warning?' · '+result.warning:''),!!result.warning);
   }finally{
     if(!result)api('screenshot/cancel',{id:shot.id}).catch(()=>{});

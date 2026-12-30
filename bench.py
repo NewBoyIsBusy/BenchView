@@ -278,6 +278,15 @@ class Bench:
     def __init__(self, home=HOME, drivers=None, *, auto=None):
         self.home = home
         self.settings = home / 'devices.json'
+        self.display_file = home / 'display.json'
+        self.wide = dict(scope=False, dmm=False)
+        try:
+            if not self.display_file.is_symlink() and self.display_file.stat().st_size <= 1024:
+                values = json.loads(self.display_file.read_text('utf-8'))
+                if isinstance(values, dict):
+                    self.wide = {key: values.get(key) is True for key in self.wide}
+        except (OSError, ValueError):
+            pass
         hosts = DEFAULTS
         config = {}
         if self.settings.exists():
@@ -347,6 +356,7 @@ class Bench:
         with self.lock:
             data = self.basic()
             data['auto_dmm'] = self.auto_dmm
+            data['wide'] = self.wide.copy()
             history = self.devices['dmm'].history.copy()
             data['trend'] = [p for p in history if p[0] > since and p[0] > time.time() - 300]
             data['record'] = dict(self.rec.status(), linked_meter=self.linked_meter)
@@ -512,7 +522,7 @@ class Bench:
         default, png, folder = self.pending_screenshot(token)
         action = data.get('action')
         if action == 'choose':
-            folder = self.shot_folders.pick(folder)
+            folder = self.shot_folders.pick(folder, self.window)
         elif action == 'reset':
             folder = self.shot_folders.default
         else:
@@ -532,7 +542,8 @@ class Bench:
     def save_screenshot(self, data):
         if 'id' in data:
             default, png, selection = self.pending_screenshot(data['id'])
-            folder = self.shot_folders.directory(selection)
+            folder = (self.shot_folders.from_text(data['folder']) if 'folder' in data
+                      else self.shot_folders.directory(selection))
         else:
             default, png = self.capture_screenshot(data)
             folder = self.screenshot_folder()
@@ -619,6 +630,9 @@ class Bench:
         if path == '/api/camera/open':
             self.camera.library.open_folder()
             return self.camera.details()
+        if path == '/api/camera/videos/open':
+            self.camera.videos.open_folder()
+            return self.camera.details()
         if path == '/api/update/check':
             return check_update()
         # Reading a web frame must not hold up scope controls or data logging.
@@ -628,6 +642,18 @@ class Bench:
             return self.save_paired_screenshots(data)
         if path == '/api/screenshot/folder':
             return self.choose_screenshot_folder(data)
+        if path == '/api/screenshots/folder':
+            folders = self.shot_folders
+            if data.get('action') == 'choose':
+                initial = folders.current
+                if 'folder' in data:
+                    with contextlib.suppress(OSError, ValueError):
+                        initial = folders.from_text(data['folder'])
+                chosen = folders.pick(initial, self.window)
+                return {'folder': str(chosen)}
+            if data.get('action') == 'save':
+                return {'folder': str(folders.set_current(data.get('folder')))}
+            raise ValueError('请选择或保存截图目录')
         with self.write_lock:
             if path == '/api/control':
                 dev = self.devices.get(data.get('device'))
@@ -709,6 +735,18 @@ class Bench:
                 with self.lock:
                     self.rec.stop()
                 self.stop_linked()
+            elif path == '/api/display/wide':
+                key, enabled = data.get('device'), data.get('enabled')
+                if key not in ('dmm', 'scope') or type(enabled) is not bool:
+                    raise ValueError('无效的宽屏设置')
+                values = {**self.wide, key: enabled}
+                with tempfile.NamedTemporaryFile(dir=self.home, delete=False) as tmp:
+                    tmp.write(json.dumps(values).encode())
+                try:
+                    Path(tmp.name).replace(self.display_file)
+                finally:
+                    Path(tmp.name).unlink(missing_ok=True)
+                self.wide = values
             elif path == '/api/devices':
                 hosts = check_addresses(data)
                 auto = data.get('auto_dmm', self.auto_dmm)
@@ -846,6 +884,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond({'app': 'BenchView'})
         if path == '/api/version':
             return self.respond(version_info())
+        if path == '/api/screenshots/folder':
+            return self.respond({'folder': str(app.shot_folders.current),
+                                 'default': str(app.shot_folders.default)})
         if path == '/api/state':
             return self.respond(app.state(float(params.get('since', [0])[0])))
         if path == '/api/camera':
@@ -854,6 +895,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_bytes(app.camera.qr(params.get('mode', ['live'])[0]), 'image/png')
         if path == '/api/camera/frame':
             return self.send_bytes(app.camera.image(), 'image/jpeg')
+        if path == '/api/camera/video':
+            return app.camera.videos.serve(self, params.get('id', [''])[0])
         if path == '/api/camera/photo':
             photo = app.camera.library.preview(params.get('id', [''])[0], params.get('thumb') == ['1'])
             return self.send_bytes(photo, 'image/jpeg')

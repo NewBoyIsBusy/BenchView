@@ -137,6 +137,20 @@ class BenchHTTPTests(unittest.TestCase):
         return self.request("/api/control", dict(device=key, action=action, value=value,
                                                 host=self.app.devices[key].host), code)
 
+    def test_wide_view_remembers_each_instrument_without_controlling_it(self):
+        route = '/api/display/wide'
+        self.assertEqual(self.request('/api/state')['wide'], dict(scope=False, dmm=False))
+        self.request(route, dict(device='scope', enabled=True))
+        self.request(route, dict(device='dmm', enabled=True))
+        self.request(route, dict(device='scope', enabled=False))
+        self.request(route, dict(device='dmm', enabled=0), 400)
+        self.request(route, dict(device='camera', enabled=True), 400)
+        self.assertEqual(self.request('/api/state')['wide'], dict(scope=False, dmm=True))
+        other = bench.Bench(self.app.home, (self.scope.connect, self.dmm.connect), auto=False)
+        self.addCleanup(other.close)
+        self.assertEqual(other.state()['wide'], dict(scope=False, dmm=True))
+        self.assertFalse(self.scope.commands or self.dmm.commands)
+
     def test_snapshot_live_frame_and_trend(self):
         self.assertEqual(self.request("/api/health"), {"app": "BenchView"})
         state = self.request("/api/state")
@@ -381,6 +395,82 @@ class BenchHTTPTests(unittest.TestCase):
                 self.assertIn('离线',offline['errors']['dmm'])
             capture.assert_called_once_with()
 
+    def test_global_screenshot_folder_before_any_capture_and_reset(self):
+        from screenshots import ScreenshotFolders
+        endpoint = '/api/screenshots/folder'
+        home = self.app.home
+        default = home / '截图'
+        custom = home / '测试台 2'
+        custom.mkdir()
+        initial = self.request(endpoint)
+        self.assertEqual(initial['folder'], str(default))
+        self.assertEqual(initial['default'], str(default))
+        with patch('screenshots._choose_folder', return_value=str(custom)) as picker:
+            proposed = self.request(endpoint, {'action': 'choose'})
+            picker.assert_called_once()
+        self.assertEqual(proposed['folder'], str(custom))
+        self.assertEqual(self.request(endpoint), initial)
+        self.assertEqual(ScreenshotFolders(home).current, default)
+        self.request(endpoint, dict(action='save', folder=proposed['folder']))
+        self.assertEqual(self.request(endpoint)['folder'], str(custom))
+        self.assertEqual(ScreenshotFolders(home).current, custom)
+        with patch('screenshots._choose_folder', return_value=''):
+            cancelled = self.request(endpoint, dict(action='choose'))
+        self.assertEqual(cancelled['folder'], str(custom))
+        self.assertEqual(self.request(endpoint)['folder'], str(custom))
+        self.assertFalse(self.app.pending_shots)
+        self.assertFalse(list(custom.iterdir()))
+        with patch('bench.os.startfile', create=True) as opened:
+            self.request('/api/screenshots/open', {})
+            opened.assert_called_once_with(str(custom))
+        scope = dict(host=self.app.devices['scope'].host, frame=self.app.frame[0])
+        dmm = dict(host=self.app.devices['dmm'].host, latest=True)
+        with patch.object(self.app.devices['dmm'].panel, 'capture', return_value=PNG):
+            pair = self.request('/api/screenshot/pair', dict(scope=scope, dmm=dmm))
+        self.assertEqual(pair['folder'], str(custom))
+        self.assertEqual(set(pair['saved']), {'scope', 'dmm'})
+        for name in pair['saved'].values():
+            self.assertEqual((custom / name).read_bytes(), PNG)
+        self.request(endpoint, dict(action='save', folder=initial['default']))
+        self.assertEqual(self.request(endpoint), initial)
+        self.assertEqual(ScreenshotFolders(home).current, default)
+        self.assertEqual(len(list(custom.glob('*.png'))), 2)
+
+    def test_global_screenshot_folder_rejects_invalid_input_and_preserves_choice(self):
+        from screenshots import ScreenshotFolders
+        endpoint = '/api/screenshots/folder'
+        home = self.app.home
+        folder = home / '自选目录'
+        folder.mkdir()
+        self.request(endpoint, dict(action='save', folder=str(folder)))
+        config = home / 'screenshot-folder.json'
+        before = config.read_bytes()
+        missing = home / '不存在的目录'
+        for path in ('', '相对路径', str(missing), str(config)):
+            with self.subTest(path=path):
+                self.request(endpoint, dict(action='save', folder=path), 400)
+                self.assertEqual(self.request(endpoint)['folder'], str(folder))
+                self.assertEqual(ScreenshotFolders(home).current, folder)
+                self.assertEqual(config.read_bytes(), before)
+        self.assertFalse(missing.exists())
+
+    def test_screenshot_folder_can_be_typed_at_save_and_retried(self):
+        from screenshots import ScreenshotFolders
+        home = self.app.home
+        custom = home / '手工指定路径'
+        custom.mkdir()
+        shot = self.request('/api/screenshot/prepare', dict(device='scope', frame=self.app.frame[0]))
+        request = dict(id=shot['id'], name='试验波形')
+        self.request('/api/screenshot', dict(request, folder=str(home/'无此路径')), 400)
+        self.assertEqual(ScreenshotFolders(home).current, home/'截图')
+        self.assertEqual(self.request('/api/screenshot/preview?id='+shot['id']), PNG)
+        saved = self.request('/api/screenshot', dict(request, folder=str(custom)))
+        self.assertEqual(saved['folder'], str(custom))
+        self.assertEqual((custom / '试验波形.png').read_bytes(), PNG)
+        self.assertEqual(ScreenshotFolders(home).current, custom)
+        self.assertEqual(self.request('/api/screenshots/folder')['folder'], str(custom))
+        self.assertFalse(self.app.pending_shots)
+
     def test_screenshot_folder_is_picked_outside_locks_and_saved_only_with_png(self):
         from screenshots import ScreenshotFolders
         home = self.app.home
@@ -412,7 +502,7 @@ class BenchHTTPTests(unittest.TestCase):
         with patch('screenshots._choose_folder',return_value=''):
             self.assertEqual(change(second),str(custom))
         self.assertFalse(config.exists())
-        saved = self.request('/api/screenshot', dict(second,name='波形'))
+        saved = self.request('/api/screenshot', dict(id=second['id'],name='波形'))
         self.assertEqual(saved['folder'],str(custom))
         self.assertEqual((custom/'波形.png').read_bytes(),PNG)
         self.assertEqual(ScreenshotFolders(home).current,custom)
@@ -422,7 +512,7 @@ class BenchHTTPTests(unittest.TestCase):
         third = prepare()
         self.assertEqual(third['folder'],str(custom))
         self.assertEqual(change(third,'reset'),str(default))
-        self.request('/api/screenshot',dict(third,name='回到默认'))
+        self.request('/api/screenshot',dict(id=third['id'],name='回到默认'))
         self.assertEqual((default/'回到默认.png').read_bytes(),PNG)
         self.assertEqual(ScreenshotFolders(home).current,default)
 

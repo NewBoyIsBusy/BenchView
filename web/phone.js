@@ -15,7 +15,9 @@ const token = (() => {
   return fragment;
 })();
 const auth = {Authorization: 'Bearer ' + token};
+const mediaInputs = ['camera', 'album', 'videoCamera', 'videoAlbum'];
 let computer = '', maxBytes = 0, online = false, checking = false;
+let maxVideoBytes = 2 * 1024 ** 3;
 let pending = null, busy = false, thumbnail = '';
 let current = null, facing = 'environment';
 
@@ -25,7 +27,7 @@ function updateControls() {
   el('start').disabled = !online || !canStream || busy || !!current;
   el('flip').disabled = busy || !current || !current.ready;
   el('shutter').disabled = busy || !online || !current || !current.ready;
-  for (const id of ['camera', 'album']) {
+  for (const id of mediaInputs) {
     const input = el(id);
     input.disabled = busy || !online;
     input.parentElement.classList.toggle('disabled', input.disabled);
@@ -49,7 +51,7 @@ function connection(ok, message, expired = false) {
 async function check() {
   if (checking || document.hidden) return;
   if (!token) {
-    connection(false, '请从电脑的手机拍照页面重新扫码', true);
+    connection(false, '请从电脑的手机拍摄页面重新扫码', true);
     return;
   }
   checking = true;
@@ -64,6 +66,7 @@ async function check() {
     }
     computer = status.computer || location.hostname;
     maxBytes = status.max_bytes;
+    if (status.max_video_bytes > 0) maxVideoBytes = status.max_video_bytes;
     connection(true);
   } catch (_) {
     connection(false, '请检查电脑上的拍照服务和 Wi-Fi，页面会自动重连');
@@ -200,43 +203,57 @@ function result(text, detail, error = false) {
   el('detail').textContent = detail;
 }
 
+function fileSize(bytes) {
+  if (bytes < 1048576) return Math.ceil(bytes / 1024) + ' KiB';
+  if (bytes < 1073741824) return (bytes / 1048576).toFixed(1) + ' MiB';
+  return +(bytes / 1073741824).toFixed(2) + ' GiB';
+}
+
 function upload(item) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/phone/photo');
-    xhr.timeout = 120000;
+    const endpoint = item.video ? 'video' : 'photo';
+    xhr.open('POST', '/phone/' + endpoint);
+    xhr.timeout = item.video ? 7200000 : 120000;
     xhr.responseType = 'json';
     xhr.setRequestHeader('Authorization', auth.Authorization);
     xhr.setRequestHeader('Content-Type', item.file.type || 'application/octet-stream');
     xhr.setRequestHeader('X-Photo-Id', item.id);
     xhr.setRequestHeader('X-Photo-Name', encodeURIComponent(el('name').value.trim()));
     xhr.upload.onprogress = event => {
-      if (event.lengthComputable) el('progress').value = 100 * event.loaded / event.total;
+      if (!event.lengthComputable || !event.total) return;
+      const percent = Math.floor(100 * event.loaded / event.total);
+      el('progress').value = percent;
+      el('message').textContent = percent === 100 ? '等待电脑保存…' : '正在发送到电脑 · ' + percent + '%';
     };
     xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300 && xhr.response && xhr.response.ok) resolve(xhr.response.photo);
-      else reject(new Error((xhr.response && xhr.response.error) || '电脑未能保存照片，请检查连接后重试'));
+      const saved = xhr.response && xhr.response[endpoint];
+      if (xhr.status >= 200 && xhr.status < 300 && xhr.response && xhr.response.ok && saved) resolve(saved);
+      else reject(new Error((xhr.response && xhr.response.error) || '电脑未能保存文件，请检查连接后重试'));
     };
-    xhr.onerror = xhr.ontimeout = () => reject(new Error('未收到电脑确认，请检查 Wi-Fi 后重新发送'));
+    xhr.onabort = xhr.onerror = xhr.ontimeout = () => reject(new Error('未收到电脑确认，请检查 Wi-Fi 后重新发送'));
+    // Send the File itself so a multi-gigabyte recording never needs an in-memory copy.
     xhr.send(item.file);
   });
 }
 
-async function sendPhoto() {
+async function sendFile() {
   if (busy || !pending) return;
   busy = true;
   updateControls();
   el('retry').hidden = true;
   el('progress').hidden = false;
   el('progress').value = 0;
-  result('正在发送到电脑…', '请保持此页面打开');
+  const label = pending.video ? '视频' : '照片';
+  result('正在发送到电脑…', label + ' · ' + fileSize(pending.file.size) + ' · 请保持此页面打开');
   try {
-    const photo = await upload(pending);
-    result('已保存到电脑', photo.name + ' · ' + photo.width + ' × ' + photo.height);
+    const saved = await upload(pending);
+    const meta = pending.video ? fileSize(saved.size) : saved.width + ' × ' + saved.height;
+    result('已保存到电脑', saved.name + ' · ' + meta);
     pending = null;
     el('name').value = '';
   } catch (error) {
-    result('照片尚未确认保存', error.message, true);
+    result(label + '尚未确认保存', error.message, true);
     el('retry').hidden = false;
     check();
   } finally {
@@ -246,23 +263,39 @@ async function sendPhoto() {
   }
 }
 
-function selectPhoto(file) {
+function selectFile(file, video = false) {
   if (!file || busy) return;
   pending = null;
   el('retry').hidden = true;
   const preview = el('preview');
-  if (thumbnail) URL.revokeObjectURL(thumbnail);
-  preview.onerror = () => { preview.hidden = true; };
-  preview.hidden = false;
-  preview.src = thumbnail = URL.createObjectURL(file);
-  if (maxBytes && file.size > maxBytes) {
-    result('照片过大', '请选择不超过 ' + Math.floor(maxBytes / 1048576) + ' MB 的照片', true);
+  if (thumbnail) {
+    URL.revokeObjectURL(thumbnail);
+    thumbnail = '';
+  }
+  preview.hidden = true;
+  preview.removeAttribute('src');
+  const limit = video ? maxVideoBytes : maxBytes;
+  if (!file.size) {
+    result('文件为空', '请重新拍摄或选择其他文件', true);
     return;
+  }
+  if (limit && file.size > limit) {
+    result(video ? '视频过大' : '照片过大', '请选择不超过 ' + fileSize(limit) + ' 的文件', true);
+    return;
+  }
+  if (video && (/^video\/webm/i.test(file.type) || /\.webm$/i.test(file.name))) {
+    result('暂不支持 WebM', '请选择 MP4、MOV、M4V 或 3GP 视频', true);
+    return;
+  }
+  if (!video) {
+    preview.onerror = () => { preview.hidden = true; };
+    preview.hidden = false;
+    preview.src = thumbnail = URL.createObjectURL(file);
   }
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   const id = Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
-  pending = {id, file};
-  sendPhoto();
+  pending = {id, file, video};
+  sendFile();
 }
 
 el('shutter').onclick = async () => {
@@ -279,28 +312,28 @@ el('shutter').onclick = async () => {
     busy = false;
     updateControls();
   }
-  if (photo) selectPhoto(photo);
+  if (photo) selectFile(photo);
 };
 el('start').onclick = () => startCamera(facing);
 el('stop').onclick = closeCamera;
 el('flip').onclick = () => startCamera(facing === 'environment' ? 'user' : 'environment');
-el('retry').onclick = sendPhoto;
-for (const id of ['camera', 'album']) {
+el('retry').onclick = sendFile;
+for (const id of mediaInputs) {
   const input = el(id);
   input.onclick = () => {
     closeCamera();
     if (canStream) notice('');
     input.value = '';
   };
-  input.onchange = () => selectPhoto(input.files[0]);
+  input.onchange = () => selectFile(input.files[0], id.startsWith('video'));
 }
 if (!canStream) {
   el('start').hidden = true;
-  el('title').textContent = '在手机上拍照';
-  el('tip').textContent = '按快门并确认后，原图自动传到电脑';
+  el('title').textContent = '用手机拍摄或录视频';
+  el('tip').textContent = '在系统相机确认后，原文件自动传到电脑';
   el('capture').classList.add('primary');
   notice(location.protocol === 'http:'
-    ? '系统拍照通过 HTTP 明文传送，请使用可信 Wi-Fi。电脑同步取景需另扫「实时取景」二维码。'
+    ? '文件通过 HTTP 明文传送，请使用可信 Wi-Fi。电脑同步取景需另扫「实时取景」二维码。'
     : '当前页面无法取景，请在系统浏览器中打开。鸿蒙请用华为浏览器，也可使用系统拍照或从相册选择。');
 }
 document.addEventListener('visibilitychange', () => {

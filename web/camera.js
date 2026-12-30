@@ -5,7 +5,7 @@
   const visible=()=>!$('camera').hidden&&!document.hidden&&!ended;
   const modes={
     live:['cameraModeLive','扫码开启实时取景','首次使用请先点「首次配对」配置信任证书。再次扫码后，在手机上开启相机。'],
-    basic:['cameraModeBasic','扫码使用手机相机拍照','无需安装证书。手机确认后，照片以 HTTP 明文上传，不提供实时取景。'],
+    basic:['cameraModeBasic','扫码拍摄或选择照片、视频','无需安装证书，照片和视频会以 HTTP 明文上传。请使用可信的 Wi-Fi。'],
     cert:['cameraModeCert','扫码下载本机证书','核对指纹、安装并信任证书后，切换到「实时取景」重新扫码。']
   };
   function error(message=''){
@@ -53,9 +53,60 @@
   $('cameraReveal').onclick=()=>{reveal=true;pairing()};
   $('cameraHide').onclick=()=>{reveal=false;pairing()};
   $('cameraQr').onload=()=>{$('cameraQr').style.visibility='visible'};
-  $('cameraQr').onerror=()=>{if(qrKey){qrKey='';error('无法读取配对二维码，请重新打开手机拍照页。')}};
+  $('cameraQr').onerror=()=>{if(qrKey){qrKey='';error('无法读取配对二维码，请重新打开手机拍摄页。')}};
 
   const photoUrl=id=>'/api/camera/photo?id='+encodeURIComponent(id);
+  const player=$('cameraVideo'),videoDialog=$('cameraVideoDialog');
+  let videoKey='';
+  function videoHint(message,problem=false){
+    text('cameraVideoHint',message);
+    $('cameraVideoHint').classList.toggle('error',problem);
+  }
+  function videoProblem(){
+    if(!videoDialog.open)return;
+    player.pause();
+    videoHint('无法播放或编码不受支持，请打开手机录像目录，用本地播放器查看原文件。',true);
+  }
+  player.onerror=videoProblem;
+  player.onloadedmetadata=()=>{
+    if(!player.videoWidth)videoProblem();
+  };
+  function playVideo(video){
+    text('cameraVideoTitle',video.name);
+    videoHint('播放手机原文件，可用播放器控制音量。');
+    videoDialog.showModal();
+    player.src='/api/camera/video?id='+encodeURIComponent(video.id);
+    player.play().catch(e=>{
+      if(!videoDialog.open||e.name==='AbortError')return;
+      if(e.name==='NotAllowedError')videoHint('请点播放按钮开始播放。');
+      else videoProblem();
+    });
+  }
+  $('cameraVideoClose').onclick=()=>videoDialog.close();
+  videoDialog.onclose=()=>{
+    player.pause();
+    player.removeAttribute('src');
+    player.load();
+    liveFrame();
+  };
+  function videos(){
+    const rows=info.videos||[],key=rows.map(v=>v.id).join('/');
+    const count=info.video_count||0;
+    text('cameraVideoCount',count>rows.length?'最近 '+rows.length+' 段 · 共 '+count+' 段':count?count+' 段':'等待手机上传');
+    if(videoKey===key)return;
+    videoKey=key;
+    $('cameraVideoList').replaceChildren(...rows.map(v=>{
+      const button=document.createElement('button'),play=document.createElement('i');
+      const details=document.createElement('span'),name=document.createElement('b'),meta=document.createElement('small');
+      play.innerHTML=icon('play');
+      button.title='播放 '+v.name;
+      name.textContent=v.name;
+      meta.textContent=stamp(v.time,true)+' · '+(v.size>=2**30?(v.size/2**30).toFixed(2)+' GiB':humanSize(v.size));
+      details.append(name,meta);button.append(play,details);
+      button.onclick=()=>playVideo(v);
+      return button;
+    }));
+  }
   function gallery(){
     const {photos,count}=info, key=photos.map(p=>p.id).join('/');
     text('cameraCount',count?count+' 张':'');
@@ -80,7 +131,7 @@
   // never queue extra work and previews are discarded when this page is hidden.
   async function liveFrame(){
     const t=hasFrame();
-    if(!t||selected||!visible()||fetchingFrame||t===lastFrame)return;
+    if(!t||selected||!visible()||videoDialog.open||fetchingFrame||t===lastFrame)return;
     fetchingFrame=true;
     const next=new Image();
     next.src='/api/camera/frame?t='+encodeURIComponent(t);
@@ -124,7 +175,7 @@
     }
     preview.removeAttribute('src');
     text('cameraPrompt',frame?'正在加载画面':info?.online?'手机已连接':'等待手机连接');
-    text('cameraHint',info?.online?'在手机上开启相机即可实时取景。普通拍照仅在确认后显示照片。':'配对后，在手机上开启取景并按快门。');
+    text('cameraHint',info?.online?'手机可拍照、拍视频或选择相册文件。打开实时取景后，这里将显示手机画面。':'扫码配对后，在手机上拍照、拍视频或选择相册文件。');
     liveFrame();
   }
   $('cameraPreview').onerror=()=>{
@@ -161,10 +212,13 @@
       host.value=!next.active&&hosts.includes(choice)?choice:hosts.includes(next.host)?next.host:hosts[0]||'';
       if(!hosts.length)error('没有可用的局域网地址，请连接网络后刷新。');
       info=next;
-      gallery();stage();
+      gallery();videos();stage();
     }catch(e){
       retryAt=Date.now()+3000;
-      if(!ended)error(e.message||'读取手机连接信息失败');
+      if(!ended){
+        if(videoDialog.open)videoHint(e.message||'无法打开手机录像目录',true);
+        else error(e.message||'读取手机连接信息失败');
+      }
     }finally{
       pending=false;
       if(!ended)pairing();
@@ -174,6 +228,7 @@
   $('cameraStart').onclick=()=>refresh('/start',{host:$('cameraHost').value});
   $('cameraStop').onclick=()=>refresh('/stop',{});
   $('cameraOpen').onclick=()=>refresh('/open',{});
+  $('cameraVideoOpen').onclick=$('cameraVideoFolder').onclick=()=>refresh('/videos/open',{});
   window.cameraEnter=()=>{selected='';refresh()};
   window.cameraRefresh=s=>{
     if(!s||ended)return;
@@ -181,15 +236,19 @@
     summary=failed?{...s,online:false,frame:0,unreachable:true}:s;
     show('cameraDot',!failed&&s.active);
     $('cameraDot').classList.toggle('online',!!s.online);
-    $('navCamera').title=failed?'服务离线':s.online?'手机在线':s.active?'等待手机连接':'手机拍照';
+    $('navCamera').title=failed?'服务离线':s.online?'手机在线':s.active?'等待手机连接':'手机拍摄';
     if(previous&&s.latest&&s.latest!==previous.latest&&s.count>=previous.count&&!failed&&$('toastUndo').hidden){
       toast('已收到手机照片，已保存到电脑');
+    }
+    if(previous&&s.latest_video&&s.latest_video!==previous.latest_video&&s.video_count>=(previous.video_count||0)&&!failed&&$('toastUndo').hidden){
+      toast('视频已保存到「手机录像」目录');
     }
     if(!visible()){clearFrame();return}
     if(!!previous?.unreachable!==failed)pairing();
     if(failed){clearFrame();stage();return}
     if(!pending&&Date.now()>=retryAt&&(!info||s.active!==info.active||s.online!==info.online||
-       s.count!==info.count||(s.latest||'')!==(info.photos[0]?.id||'')))refresh();
+       s.count!==info.count||(s.latest||'')!==(info.photos[0]?.id||'')||
+       s.video_count!==info.video_count||(s.latest_video||'')!==(info.videos?.[0]?.id||'')))refresh();
     if(!!previous?.frame!==!!summary.frame)stage();
     else liveFrame();
   };

@@ -15,6 +15,7 @@ from urllib.parse import unquote, urlsplit
 
 from camera_tls import receiver_tls
 from photo_library import MAX_BYTES, PhotoLibrary
+from phone_video import MAX_VIDEO_BYTES, PhoneVideos
 
 
 _NETWORKS = tuple(map(ipaddress.ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
@@ -141,7 +142,8 @@ class _PhoneHandler(BaseHTTPRequestHandler):
             return self.reply(403, error="配对码无效，请重新扫描电脑上的二维码")
         if self.command == "GET" and path == "/phone/status":
             session.last_seen = time.monotonic()
-            return self.reply(ok=True, computer=socket.gethostname(), max_bytes=MAX_BYTES)
+            return self.reply(ok=True, computer=socket.gethostname(), max_bytes=MAX_BYTES,
+                              max_video_bytes=MAX_VIDEO_BYTES)
         if self.command != "POST":
             return self.reply(404, error="无此功能")
         if path == "/phone/stop" and length == 0:
@@ -158,16 +160,23 @@ class _PhoneHandler(BaseHTTPRequestHandler):
             session.frame = (time.time(), data)
             session.last_seen = time.monotonic()
             return self.reply(ok=True)
-        if path != "/phone/photo":
+        if path not in ("/phone/photo", "/phone/video"):
             return self.reply(404, error="无此功能")
-        if not 0 < length <= MAX_BYTES:
+        video = path == "/phone/video"
+        if video and not 0 < length <= MAX_VIDEO_BYTES:
+            return self.reply(413, error="请选择 2 GiB 以内的视频")
+        if not video and not 0 < length <= MAX_BYTES:
             return self.reply(413, error="请选择 40 MB 以内的照片")
         if not session.upload.acquire(blocking=False):
-            return self.reply(409, error="上一张照片正在保存，请稍后重试")
+            return self.reply(409, error="上一个文件正在保存，请稍后重试")
         try:
             name = unquote(self.headers.get("X-Photo-Name", ""), errors="strict")
             upload_id = self.headers.get("X-Photo-Id")
             self.connection.settimeout(40)
+            if video:
+                item = session.videos.save(self.rfile, length, name, upload_id, lambda: session.closed)
+                session.last_seen = time.monotonic()
+                return self.reply(ok=True, video=item)
             data = self.rfile.read(length)
             if len(data) != length or session.closed:
                 return self.reply(400, error="照片传输中断，请重新连接")
@@ -186,7 +195,7 @@ class _PhoneHandler(BaseHTTPRequestHandler):
         except ValueError as exc:
             self.reply(400, error=str(exc)[:150] or "格式无效")
         except OSError:
-            self.reply(500, error="电脑无法写入照片，请检查照片目录权限及可用磁盘空间")
+            self.reply(500, error="电脑无法保存文件，请检查目录权限及可用磁盘空间")
 
     do_POST = do_GET
 
@@ -194,6 +203,7 @@ class _PhoneHandler(BaseHTTPRequestHandler):
 class _Session:
     def __init__(self, camera, host, network):
         self.www, self.library = camera.www, camera.library
+        self.videos = camera.videos
         self.host, self.network = host, network
         self.last_seen = 0
         self.frame = (0, b"")
@@ -225,6 +235,7 @@ class PhoneCamera:
     def __init__(self, home, www, *, ports=(17606, 17607), tls_dir=None):
         self.www, self.ports, self.tls_dir = www, ports, tls_dir
         self.library = PhotoLibrary(home / "照片")
+        self.videos = PhoneVideos(home / "手机录像")
         self.session = None
         self.lock = threading.Lock()
 
@@ -251,12 +262,15 @@ class PhoneCamera:
     def summary(self):
         session = self.session
         count, latest = self.library.summary()
+        video_count, latest_video = self.videos.summary()
         return dict(active=bool(session), online=bool(session and session.last_seen and
                     time.monotonic() - session.last_seen < 16), count=count, latest=latest,
+                    video_count=video_count, latest_video=latest_video,
                     frame=session.current()[0] if session else 0)
 
     def details(self):
         photos = self.library.list()
+        videos = self.videos.list()
         hosts = list(lan_addresses())
         with self.lock:
             session = self.session
@@ -264,7 +278,7 @@ class PhoneCamera:
             return dict(self.summary(), hosts=hosts, host=session.host if session else next(iter(hosts), ""),
                         url=urls.get("live", ""), basic_url=urls.get("basic", ""), cert_url=urls.get("cert", ""),
                         fingerprint=session.fingerprint if session else "", expires=session.expires if session else "",
-                        photos=photos)
+                        photos=photos, videos=videos)
 
     def image(self):
         session = self.session

@@ -24,7 +24,7 @@
   <nav><button id="navDMM" class="selected"><i data-i="meter"></i>万用表</button>
   <button id="navScope"><i data-i="wave"></i>示波器</button>
   <button id="navLive"><i data-i="monitor"></i>双机监测</button>
-  <button id="navCamera"><i data-i="camera"></i>手机拍照<b id="cameraDot" hidden></b></button>
+  <button id="navCamera"><i data-i="camera"></i>手机拍摄<b id="cameraDot" hidden></b></button>
   <button id="navFiles"><i data-i="folder"></i>数据记录<b id="recordDot" hidden></b></button></nav>
   <div class="grow"></div>
   <div id="profileTools">
@@ -45,17 +45,20 @@
    <span id="faceIP"></span>
    <a id="faceWeb" target="_blank" rel="noreferrer">原机网页<i data-i="external"></i></a>
    <div class="grow"></div>
-   <button id="openShots"><i data-i="folder"></i>截图目录</button>
+   <button id="setShots" data-shot-settings><i data-i="folder"></i>设置截图目录</button>
+   <button id="openShots" title="打开截图目录" aria-label="打开截图目录">打开目录</button>
    <button id="savePC" disabled><i data-i="camera"></i>截图到电脑</button>
    <button id="faceExpand" class="icon" title="面板全屏" aria-label="面板全屏"><i data-i="expand"></i></button>
  </div>
  <div class="frontStage">
-  <div id="faceDMM"><!--dmm--></div>
+  <div id="faceDMM"><!--dmm--><div id="meterInset"></div></div>
   <div id="faceScope" hidden><!--zds--></div>
+  <div id="wideDisplay" hidden></div>
  </div>
  <div class="frontfoot">
   <div class="instrumentNote"><span id="faceStatus"></span><span id="faceExtra"></span></div>
   <div class="grow"></div>
+  <button id="frontWide" aria-pressed="false" aria-controls="wideDisplay faceScope faceDMM" disabled><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M9 12H5l2-2m-2 2 2 2m8-2h4l-2-2m2 2-2 2"/></svg><span>宽屏</span></button>
   <div id="dmmActions">
    <button id="frontRemote" class="accent" disabled>启用远控</button>
    <button id="frontRange">量程</button>
@@ -83,7 +86,7 @@
    <div id="cameraEmpty">
     <i data-i="camera"></i>
     <strong id="cameraPrompt">等待手机连接</strong>
-    <span id="cameraHint">配对后，在手机上开启取景并按快门。</span>
+    <span id="cameraHint">扫码配对后，在手机上拍照、拍视频或选择相册文件。</span>
    </div>
    <img id="cameraLive" alt="手机相机实时画面" hidden>
    <img id="cameraPreview" alt="手机拍摄的照片" hidden>
@@ -111,18 +114,18 @@
    <div id="cameraSetup">
     <ol>
      <li><b>连接同一局域网</b>手机和电脑连接同一网络，无需安装应用。</li>
-     <li><b>选择拍照方式</b>实时取景可在电脑查看手机画面，首次需配置信任证书。普通拍照无需证书。</li>
-     <li><b>手机扫码并拍照</b>在手机浏览器打开拍照页，按手机上的快门。照片自动保存到电脑。</li>
+     <li><b>选择传输方式</b>实时取景可在电脑查看手机画面，首次需配置信任证书。普通传输无需证书。</li>
+     <li><b>手机扫码并拍摄</b>在手机上按快门、点「拍视频」或「选择视频」，确认后传到电脑。</li>
     </ol>
    </div>
    <div id="cameraLink" hidden>
     <div id="cameraCode">
      <div class="cameraModes" role="group" aria-label="选择配对二维码">
       <button id="cameraModeLive">实时取景</button>
-      <button id="cameraModeBasic">普通拍照</button>
+      <button id="cameraModeBasic">普通传输</button>
       <button id="cameraModeCert">首次配对</button>
      </div>
-     <img id="cameraQr" alt="手机拍照页配对二维码">
+     <img id="cameraQr" alt="手机拍摄页配对二维码">
      <b id="cameraQrLabel"></b>
      <span id="cameraQrHelp"></span>
      <details id="cameraGuide">
@@ -132,14 +135,14 @@
       <span id="cameraExpiry"></span>
       <p><strong>iPhone</strong>　用 Safari 打开下载页。在设置 → 通用 → VPN 与设备管理中安装，再到通用 → 关于本机 → 证书信任设置中开启信任。</p>
       <p><strong>安卓</strong>　在设置 → 安全 → 加密与凭据中安装 CA 证书。菜单名称可能因机型而异。</p>
-      <p><strong>鸿蒙</strong>　使用华为浏览器扫码。核对并信任本机证书后，在「我的 → 设置 → 网站设置」允许相机权限。若系统限制安装证书，可改用普通拍照。</p>
-      <p>安装后选择「实时取景」，再次用手机扫码并允许使用相机。本机地址变更时需重新配对。无需预览时可选「普通拍照」，免装证书。</p>
+      <p><strong>鸿蒙</strong>　使用华为浏览器扫码。核对并信任本机证书后，在「我的 → 设置 → 网站设置」允许相机权限。若系统限制安装证书，可改用普通传输。</p>
+      <p>安装后选择「实时取景」，再次用手机扫码并允许使用相机。本机地址变更时需重新配对。无需预览时可选「普通传输」，免装证书。</p>
      </details>
      <button id="cameraHide" hidden>隐藏配对码</button>
     </div>
     <div id="cameraReady" hidden>
      <i data-i="phone"></i><b>手机已连接</b>
-     <span>快门由手机控制，照片自动保存到电脑。切换工作台页面不影响接收。</span>
+     <span>在手机上拍照、拍视频或选择已有文件。切换工作台页面不影响接收。</span>
      <button id="cameraReveal">显示配对二维码</button>
     </div>
     <button id="cameraStop" title="断开手机并使当前二维码失效"><i data-i="power"></i>断开连接</button>
@@ -148,6 +151,29 @@
    <p class="cameraPrivacy">仅在可信局域网使用。请勿分享二维码，断开后失效。</p>
   </div>
  </aside>
+ <article class="panel" id="cameraVideos">
+  <div class="panelhead">
+   <div class="heading"><i data-i="video"></i><h2>手机录像</h2></div>
+   <span id="cameraVideoCount" class="sub"></span>
+   <div class="grow"></div>
+   <button id="cameraVideoOpen"><i data-i="folder"></i>手机录像目录</button>
+  </div>
+  <div id="cameraVideoList" aria-label="最近收到的手机录像"></div>
+  <p class="sub">在手机上点「拍视频」或「选择视频」，确认后上传原文件并保留原声。支持 MP4、MOV、M4V 和 3GP，单个文件最大 2 GiB。</p>
+ </article>
+ <dialog id="cameraVideoDialog" aria-labelledby="cameraVideoTitle">
+  <div class="panelhead">
+   <div class="heading"><i data-i="video"></i><h2 id="cameraVideoTitle"></h2></div>
+   <div class="grow"></div>
+   <button class="icon" id="cameraVideoClose" aria-label="关闭手机录像"><i data-i="close"></i></button>
+  </div>
+  <video id="cameraVideo" controls playsinline preload="metadata"></video>
+  <div class="panelhead">
+   <span class="sub" role="status" id="cameraVideoHint"></span>
+   <div class="grow"></div>
+   <button id="cameraVideoFolder"><i data-i="folder"></i>手机录像目录</button>
+  </div>
+ </dialog>
 </section>
 <section class="dock panel">
  <div class="labelblock">
@@ -172,6 +198,7 @@
   <div class="panelhead">
    <div class="heading"><i data-i="wave"></i><h2>示波器</h2><a id="scopeLink" target="_blank" rel="noreferrer" title="打开示波器自带远程面板">ZDS3024 Plus<i data-i="external"></i></a></div>
    <span class="badge" id="scopeStatus">连接中</span><div class="grow"></div>
+   <button id="liveShots" data-shot-settings><i data-i="folder"></i>设置截图目录</button>
    <button class="icon" id="capture" title="保存示波器原屏 PNG 到电脑" aria-label="保存示波器截图"><i data-i="camera"></i></button>
    <button class="icon" id="expand" title="放大波形" aria-label="放大波形"><i data-i="expand"></i></button>
   </div>
@@ -248,7 +275,7 @@
 <section id="files" class="panel" hidden>
  <div class="panelhead"><div class="heading"><i data-i="video"></i><h2>本地录像</h2></div><div class="grow"></div><button id="videoFolder"><i data-i="folder"></i>录像目录</button><button id="refresh"><i data-i="refresh"></i>刷新</button></div>
  <div id="videoList"></div>
- <div class="panelhead"><div class="heading"><i data-i="disk"></i><h2>测量记录</h2></div><div class="grow"></div><button id="fileShots"><i data-i="folder"></i>截图目录</button></div>
+ <div class="panelhead"><div class="heading"><i data-i="disk"></i><h2>测量记录</h2></div><div class="grow"></div><button data-shot-settings>设置截图目录</button><button id="fileShots"><i data-i="folder"></i>打开目录</button></div>
  <div id="fileList"></div>
  <p class="muted fileHint">MP4 保存在「录像」目录，CSV 保存在 records 目录。录制结束后可在此播放，旧记录的截图仍可打包导出。</p>
 </section>
@@ -269,6 +296,7 @@
     <label class="check"><input type="checkbox" id="autoDmm">启动时自动远控并连续测量</label>
     <div>沿用当前档位和量程。若触发任务正在运行，只读取缓存。此选项在下次启动或更换万用表地址时生效。</div>
    </fieldset>
+   <div id="settingsShots"><span id="currentShots"></span><button data-shot-settings><i data-i="folder"></i>设置截图目录</button></div>
    <div id="versionRow">
     <strong id="appVersion">BenchView</strong>
     <button id="checkUpdate" title="连接 GitHub 检查正式版本"><i data-i="refresh"></i><span>检查更新</span></button>
@@ -287,6 +315,22 @@
   <div id="confirmBar"><button id="cancel">取消</button><button id="confirm" class="primary">确认</button></div>
  </div>
 </dialog>
+<dialog id="meterMenu" aria-labelledby="meterMenuTitle">
+ <div class="panelhead"><h2 id="meterMenuTitle">万用表控制</h2><div class="grow"></div><button class="icon" id="meterMenuClose" aria-label="关闭"><i data-i="close"></i></button></div>
+ <div class="dialogbody"><p id="meterMenuHint" hidden></p><div id="meterMenuActions"></div></div>
+</dialog>
+<dialog id="folderDialog" aria-labelledby="folderTitle">
+ <form id="folderForm">
+  <div class="panelhead"><div class="heading"><i data-i="folder"></i><h2 id="folderTitle">截图保存目录</h2></div><div class="grow"></div><button type="button" class="icon" id="folderClose" aria-label="关闭"><i data-i="close"></i></button></div>
+  <div class="dialogbody">
+   <p>示波器、万用表和双机 Ctrl+S 共用此目录。保存后下次启动仍然生效。</p>
+   <label for="folderInput">选择文件夹或粘贴已有的本机路径</label>
+   <div class="folderEntry"><input type="text" id="folderInput" autocomplete="off" spellcheck="false" required maxlength="1024"><button type="button" id="folderBrowse" class="accent"><i data-i="folder"></i><span>选择文件夹</span></button></div>
+   <div id="folderError" role="alert" hidden></div>
+   <div class="mediaActions"><button type="button" id="folderReset">恢复默认目录</button><div class="grow"></div><button type="button" id="folderCancel">取消</button><button type="submit" id="folderSave" class="primary">保存目录</button></div>
+  </div>
+ </form>
+</dialog>
 <dialog id="mediaDialog" aria-labelledby="mediaTitle">
  <form id="mediaForm">
   <div class="panelhead"><div class="heading"><i id="mediaIcon"></i><h2 id="mediaTitle"></h2></div><div class="grow"></div><button type="button" class="icon" id="mediaClose" aria-label="关闭"><i data-i="close"></i></button></div>
@@ -297,7 +341,7 @@
    <div class="filename"><input type="text" id="mediaName" maxlength="128" autocomplete="off" spellcheck="false"><span id="mediaExt">.png</span></div>
    <div id="shotFolderField" hidden>
     <div class="shotLocation"><span>保存目录</span><div class="grow"></div><button type="button" id="shotFolderDefault">恢复默认目录</button><button type="button" id="shotFolderChoose"><i data-i="folder"></i><span id="shotFolderLabel">选择文件夹</span></button></div>
-    <div id="shotFolderPath" aria-live="polite"></div>
+    <input type="text" id="shotFolderPath" aria-label="截图保存目录" placeholder="选择文件夹或粘贴本机路径" maxlength="1024" autocomplete="off" spellcheck="false">
    </div>
    <div id="mediaHint"></div><div id="mediaError" role="alert" hidden></div>
    <div class="mediaActions"><button type="button" id="mediaDefault">使用默认名</button><div class="grow"></div><button type="button" id="mediaCancel">取消</button><button type="submit" id="mediaConfirm" class="primary">保存截图</button></div>

@@ -1,0 +1,93 @@
+/* Life-size layouts follow the display aspect ratios at every scale. */
+body:has(#front:not([hidden])) main.shell{width:min(100% - 60px,1320px);padding-top:10px}
+body:has(#front.scopeView:not([hidden])) main.shell{width:min(100% - 50px,1500px)}
+.head nav{gap:clamp(16px,2.1vw,36px)}
+#front{padding-bottom:18px}
+.frontbar,.frontfoot,#dmmActions,#scopeActions,.instrumentNote,#faceWeb{display:flex;align-items:center;gap:10px}
+.frontbar{height:52px;margin:0 0 9px;color:var(--dim);font-size:13px}
+#faceIP{color:#c8d2de;letter-spacing:.1px;font:14px var(--mono)}
+#faceWeb{font-size:12px;color:#9dabbc;border-left:1px solid #374556;padding-left:15px;margin-left:5px;gap:5px}
+#faceWeb i{width:13px}
+#faceWeb:hover{color:var(--a)}
+.frontbar button:not(.icon){height:33px;color:var(--fg);padding:0 12px;background:#18212b}
+.frontbar #savePC:not(:disabled){color:var(--a);border-color:#316058;background:#15312e}
+.frontbar button:not(.icon):not(:disabled):hover{background:#294146!important}
+.frontStage{display:grid;place-items:center}
+#faceDMM,#faceScope{width:100%;filter:drop-shadow(0 9px 17px #0004)}
+#faceDMM{max-width:clamp(970px,calc((100dvh - 295px)*2.4839),1320px)}
+#faceScope{max-width:clamp(1080px,calc((100dvh - 282px)*2.069),1500px)}
+#meterFace{display:block;width:100%;height:auto;user-select:none;overflow:hidden;border-radius:3px;stroke:none;fill:black;stroke-width:1;line-height:normal}
+#profileTools{display:flex;align-items:center;gap:7px;margin-right:12px}
+#profileTools button,#profileTools select{height:33px;font-size:12.5px;padding:0 11px}
+#profileTools select{width:clamp(169px,calc(30vw - 196px),276px);text-overflow:ellipsis;padding:0 7px}
+#profileTools optgroup{font-style:normal}
+#profileTools #presetDelete{padding:0 9px;color:#f4aea6;background:#281f23;border-color:#543337;gap:6px}
+#profileTools #presetDelete:hover:not(:disabled){background:#43232a;border-color:#ad5c63;color:#ffcec6}
+#presetDelete i{width:15px;height:15px}
+#toast:not([hidden]){display:flex;align-items:center;gap:14px}
+#toastUndo{color:var(--a);border:1px solid #48716b;background:#13312e;white-space:nowrap;height:30px;font-size:13px}
+@media(max-width:1400px){#presetDelete span{display:none}#profileTools #presetDelete{width:32px;flex:none;padding:0}}
+@media(min-width:1031px) and (max-width:1260px){.head #net{display:none}}
+@media(max-width:440px){#profileTools button{padding:0 7px}#presetSave i{display:none}#profileTools select{min-width:0}}
+#presetBox>label:first-child{display:grid;gap:7px;color:var(--dim)}
+#presetName{font-family:inherit;color:white;margin-bottom:8px}
+#presetBox .check{margin-top:13px}
+#presetBox p{margin:15px 0 0;font-size:13px}
+@media(max-width:1290px){
+ .head .brand{margin-right:10px}.head nav{gap:14px}.head{gap:9px}
+ #profileTools{margin-right:5px}
+}
+@media(max-width:1180px){
+ .head #net{display:none}.head .brand{font-size:18px}.head nav button{font-size:13px}
+ .head nav{gap:10px}
+}
+@media(max-width:1030px){
+ .head #profileTools{order:9;width:100%;margin:0;justify-content:flex-end;padding-bottom:10px}
+ #profileTools select{flex:1;max-width:280px}
+ .head{flex-wrap:wrap;height:auto;row-gap:3px}
+ .head nav{height:52px}
+}
+#meterFace text{cursor:inherit}
+#meterFace .hard,#meterFace .soft,#meterDots g{cursor:pointer;outline:0}
+#meterFace .soft:hover rect,#meterFace .soft:focus-visible rect{stroke:#69e8f5;stroke-width:2}
+#meterFace .hard:hover rect:nth-of-type(2),#meterFace .hard:focus-visible rect:nth-of-type(2){stroke:#1388a3;stroke-width:2;fill:#667981}
+#meterFace .hard:active,#meterFace .soft:active{transform:translateY(1px);filter:brightness(.75)}
+#meterFace [aria-disabled=true]{cursor:not-allowed}
+#meterFace [aria-disabled=true]:active{transform:none;filter:none}
+#meterFace [aria-disabled=true]:hover rect{stroke:#727272}
+#meterFace .hard[aria-disabled=true] rect:nth-of-type(2){stroke:#666;fill:#858585}
+#meterFace .hard[aria-disabled=true] text{fill:#ddd}
+#meterDots g:hover circle{stroke:#19d6fc;stroke-width:2}
+#zdsDisplay #screenWrap{height:100%;width:100%;min-height:0;display:block;position:relative;margin:0;aspect-ratio:auto;outline:0;border-radius:0}
+#zdsDisplay #screenWrap:fullscreen{width:100vw;height:100vh;background:#000}
+#noScreen{color:#c4cbd4}
+.frontfoot{padding:15px 0 0;min-height:42px}
+.instrumentNote{font-size:13px;color:var(--dim);min-width:0;flex-wrap:wrap}
+#faceStatus{color:#dce5ed;font-family:var(--mono),"Microsoft YaHei UI",sans-serif;font-size:14px}
+#faceExtra{font-size:12px}
+#frontContinuous.active{color:var(--red);background:#40252b;border-color:#793c42}
+#front:fullscreen{display:flex;flex-direction:column;background:var(--bg);padding:0 23px 13px;overflow:auto}
+#front:fullscreen .frontStage{flex:1}
+#front:fullscreen #faceScope{max-width:calc((100dvh - 128px)*2.069)}
+#front:fullscreen #faceDMM{max-width:calc((100dvh - 128px)*2.4839)}
+#front:not([hidden])~.dock{margin-bottom:2px}
+#front:not([hidden])~footer{padding-top:10px}
+#toast{overflow-wrap:anywhere}
+#front:fullscreen #toast,#screenWrap:fullscreen #toast{z-index:100}
+@media(max-width:1000px){
+ .brand{margin-right:7px}.head nav{gap:12px}
+ #net{padding-right:9px}.instrumentNote{gap:4px;flex-direction:column;align-items:flex-start}
+ body:has(#front:not([hidden])) main.shell{width:calc(100% - 26px)}
+}
+@media(max-width:865px){.head #net{display:none}.brand{font-size:0;gap:0}}
+@media(max-width:700px){
+ .frontbar{margin:0 0 6px;height:43px;gap:5px}.frontbar button:not(.icon){padding:0 7px;height:30px;font-size:12px}
+ #faceWeb,.frontbar button:not(.icon) i{display:none}
+ #faceIP{font-size:12px}#faceOnline{padding:2px 4px}
+ #faceExtra{display:none}.frontfoot{flex-wrap:wrap;gap:9px;padding-top:9px}
+ #dmmActions,#scopeActions{gap:6px}.frontfoot button{font-size:12px;height:31px;padding:0 9px}
+ #faceStatus{font-size:12px}.brand{display:none}.head nav{gap:clamp(7px,2vw,15px)}
+ #front{padding-bottom:12px}#front:fullscreen{padding:0 8px 7px}
+}
+@media(max-width:540px){.frontStage{display:block;overflow:auto}#faceDMM{min-width:660px}#faceScope{min-width:900px}#toast{width:max-content;max-width:90%}.head nav{gap:6px}nav button{padding:0 3px}.head{gap:4px}}
+@media(max-width:375px){#faceIP{display:none}}

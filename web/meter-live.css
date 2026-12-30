@@ -1,0 +1,13 @@
+.meterDisplay{grid-area:1/1;align-self:start;width:100%;min-width:0}
+#meterScreenWrap{position:relative;aspect-ratio:5/3;width:100%;overflow:hidden;outline:1px solid #28323c;background:#010203;border-radius:6px}
+#meterScreenWrap:fullscreen{width:100vw;height:100vh;border-radius:0}
+#dmmScreen{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#meterScreenEmpty{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;padding:12px 18px;color:var(--dim);font-size:13px;text-align:center;overflow-wrap:anywhere}
+#meterScreenEmpty>i{width:36px;height:36px;color:#617185}
+#meterScreenEmpty.error{color:var(--gold)}
+#meterScreenRetry{height:30px;font-size:12px}
+.meterScreenTools{display:flex;align-items:center;gap:9px;margin-top:10px;min-height:29px}
+.meterScreenTools .group button{font-size:12px;height:28px;padding:0 13px}
+#meterScreenExpand{height:29px;width:29px}
+#meterScreenTime{font-variant-numeric:tabular-nums}
+@media(max-width:420px){#meterScreenEmpty>i{display:none}.meterScreenTools{gap:6px}.meterScreenTools .group button{padding:0 10px}}

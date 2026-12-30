@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>BenchView · 双仪器工作台</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/zds.css">
+<link rel="stylesheet" href="/panels.css">
+<link rel="stylesheet" href="/meter-live.css">
+<link rel="stylesheet" href="/camera.css">
+<script defer src="/zds.js"></script>
+<script defer src="/app.js"></script>
+<script defer src="/media.js"></script>
+<script defer src="/panels.js"></script>
+<script defer src="/meter-live.js"></script>
+<script defer src="/camera.js"></script>
+</head>
+<body>
+<header><div class="shell head">
+  <div class="brand"><img src="icon.svg" alt="" width="33" height="33">BenchView</div>
+  <nav><button id="navDMM" class="selected"><i data-i="meter"></i>万用表</button>
+  <button id="navScope"><i data-i="wave"></i>示波器</button>
+  <button id="navLive"><i data-i="monitor"></i>双机监测</button>
+  <button id="navCamera"><i data-i="camera"></i>手机拍照<b id="cameraDot" hidden></b></button>
+  <button id="navFiles"><i data-i="folder"></i>数据记录<b id="recordDot" hidden></b></button></nav>
+  <div class="grow"></div>
+  <div id="profileTools">
+    <button id="presetSave" title="将当前参数保存成命名设置" disabled><i data-i="save"></i>保存设置</button>
+    <select id="presetSelect" aria-label="选择已保存的设置" disabled><option>暂无设置</option></select>
+    <button id="presetApply" class="accent" disabled>应用设置</button>
+    <button id="presetDelete" title="删除设置" aria-label="删除设置" disabled><i data-i="trash"></i><span>删除设置</span></button>
+  </div>
+  <span id="net" class="muted" title="示波器和万用表在线数量"><i data-i="wifi"></i><span>正在连接</span></span>
+  <button class="icon" id="settings" title="连接设置" aria-label="连接设置"><i data-i="settings"></i></button>
+  <button class="icon" id="exit" title="退出上位机" aria-label="退出上位机"><i data-i="power"></i></button>
+</div></header>
+<div id="serviceNotice" hidden>与本机服务的连接已断开，数据已暂停刷新。请重新启动 BenchView。</div>
+<main class="shell">
+<section id="front">
+ <div class="frontbar">
+   <span id="faceOnline" class="badge">连接中</span>
+   <span id="faceIP"></span>
+   <a id="faceWeb" target="_blank" rel="noreferrer">原机网页<i data-i="external"></i></a>
+   <div class="grow"></div>
+   <button id="openShots"><i data-i="folder"></i>截图目录</button>
+   <button id="savePC" disabled><i data-i="camera"></i>截图到电脑</button>
+   <button id="faceExpand" class="icon" title="面板全屏" aria-label="面板全屏"><i data-i="expand"></i></button>
+ </div>
+ <div class="frontStage">
+  <div id="faceDMM"><!--dmm--></div>
+  <div id="faceScope" hidden><!--zds--></div>
+ </div>
+ <div class="frontfoot">
+  <div class="instrumentNote"><span id="faceStatus"></span><span id="faceExtra"></span></div>
+  <div class="grow"></div>
+  <div id="dmmActions">
+   <button id="frontRemote" class="accent" disabled>启用远控</button>
+   <button id="frontRange">量程</button>
+   <button id="frontSingle"><i data-i="single"></i>单次测量</button>
+   <button id="frontContinuous" class="accent"><i data-i="play"></i><span>连续测量</span></button>
+  </div>
+  <div id="scopeActions" hidden>
+   <button id="frontZoom"><i data-i="expand"></i>放大波形</button>
+   <button id="frontMonitor"><i data-i="monitor"></i>通道测量</button>
+  </div>
+ </div>
+</section>
+<section id="camera" hidden>
+ <article class="panel" id="cameraGallery">
+  <div class="panelhead">
+   <div class="heading"><i data-i="camera"></i><h2 id="cameraTitle">手机取景</h2></div>
+   <span class="badge online" id="cameraLiveBadge" hidden>实时</span>
+   <span class="sub" id="cameraCount"></span>
+   <div class="grow"></div>
+   <button id="cameraBackLive" class="accent" hidden><i data-i="video"></i>回到取景</button>
+   <button id="cameraOpen"><i data-i="folder"></i>照片目录</button>
+   <button class="icon" id="cameraExpand" disabled title="全屏查看" aria-label="全屏查看"><i data-i="expand"></i></button>
+  </div>
+  <div id="cameraStage">
+   <div id="cameraEmpty">
+    <i data-i="camera"></i>
+    <strong id="cameraPrompt">等待手机连接</strong>
+    <span id="cameraHint">配对后，在手机上开启取景并按快门。</span>
+   </div>
+   <img id="cameraLive" alt="手机相机实时画面" hidden>
+   <img id="cameraPreview" alt="手机拍摄的照片" hidden>
+  </div>
+  <div id="cameraInfo" hidden>
+   <strong id="cameraName"></strong>
+   <span id="cameraResolution"></span>
+   <time id="cameraTime"></time>
+  </div>
+  <div id="cameraStrip" aria-label="最近收到的照片" hidden></div>
+ </article>
+ <aside class="panel" id="cameraPairing">
+  <div class="panelhead">
+   <div class="heading"><i data-i="phone"></i><h2>手机连接</h2></div>
+   <div class="grow"></div>
+   <span id="cameraStatus" class="badge" role="status">正在读取</span>
+  </div>
+  <div class="cameraBody">
+   <label for="cameraHost">本机局域网地址</label>
+   <div class="cameraNetwork">
+    <select id="cameraHost" disabled></select>
+    <button class="icon" id="cameraRefresh" title="刷新网络地址" aria-label="刷新网络地址"><i data-i="refresh"></i></button>
+   </div>
+   <button id="cameraStart" class="primary" disabled><i data-i="qr"></i>生成配对二维码</button>
+   <div id="cameraSetup">
+    <ol>
+     <li><b>连接同一局域网</b>手机和电脑连接同一网络，无需安装应用。</li>
+     <li><b>选择拍照方式</b>实时取景可在电脑查看手机画面，首次需配置信任证书。普通拍照无需证书。</li>
+     <li><b>手机扫码并拍照</b>在手机浏览器打开拍照页，按手机上的快门。照片自动保存到电脑。</li>
+    </ol>
+   </div>
+   <div id="cameraLink" hidden>
+    <div id="cameraCode">
+     <div class="cameraModes" role="group" aria-label="选择配对二维码">
+      <button id="cameraModeLive">实时取景</button>
+      <button id="cameraModeBasic">普通拍照</button>
+      <button id="cameraModeCert">首次配对</button>
+     </div>
+     <img id="cameraQr" alt="手机拍照页配对二维码">
+     <b id="cameraQrLabel"></b>
+     <span id="cameraQrHelp"></span>
+     <details id="cameraGuide">
+      <summary>如何配置信任证书？</summary>
+      <p>仅在可信网络中操作。点「首次配对」扫码下载证书，核对 SHA-256 指纹与下方一致后再安装。</p>
+      <code id="cameraFingerprint"></code>
+      <span id="cameraExpiry"></span>
+      <p><strong>iPhone</strong>　用 Safari 打开下载页。在设置 → 通用 → VPN 与设备管理中安装，再到通用 → 关于本机 → 证书信任设置中开启信任。</p>
+      <p><strong>安卓</strong>　在设置 → 安全 → 加密与凭据中安装 CA 证书。菜单名称可能因机型而异。</p>
+      <p><strong>鸿蒙</strong>　使用华为浏览器扫码。核对并信任本机证书后，在「我的 → 设置 → 网站设置」允许相机权限。若系统限制安装证书，可改用普通拍照。</p>
+      <p>安装后选择「实时取景」，再次用手机扫码并允许使用相机。本机地址变更时需重新配对。无需预览时可选「普通拍照」，免装证书。</p>
+     </details>
+     <button id="cameraHide" hidden>隐藏配对码</button>
+    </div>
+    <div id="cameraReady" hidden>
+     <i data-i="phone"></i><b>手机已连接</b>
+     <span>快门由手机控制，照片自动保存到电脑。切换工作台页面不影响接收。</span>
+     <button id="cameraReveal">显示配对二维码</button>
+    </div>
+    <button id="cameraStop" title="断开手机并使当前二维码失效"><i data-i="power"></i>断开连接</button>
+   </div>
+   <div id="cameraError" role="alert" hidden></div>
+   <p class="cameraPrivacy">仅在可信局域网使用。请勿分享二维码，断开后失效。</p>
+  </div>
+ </aside>
+</section>
+<section class="dock panel">
+ <div class="labelblock">
+  <span id="recIcon"><i data-i="disk"></i></span>
+  <div><strong id="recState">数据记录</strong><div class="sub" id="recInfo">尚未开始</div></div>
+ </div>
+ <div class="recoptions">
+  <label class="interval">记录间隔<select id="interval" aria-label="记录间隔"><option value="0.5">0.5 秒</option><option value="1" selected>1 秒</option><option value="2">2 秒</option><option value="5">5 秒</option><option value="10">10 秒</option><option value="30">30 秒</option><option value="60">60 秒</option></select></label>
+  <label class="check" title="随 CSV 记录同时开始和停止 MP4 录像"><input type="checkbox" id="syncVideo">同步录像</label>
+ </div>
+ <div class="grow"></div>
+ <div class="actions">
+  <button id="exportNow" title="导出此刻的双仪器读数和配置"><i data-i="download"></i>导出快照</button>
+  <button id="videoToggle" disabled><i data-i="video"></i><span>开始录像</span></button>
+  <button class="primary" id="record"><i data-i="record"></i><span>开始记录</span></button>
+ </div>
+</section>
+<div id="warning" hidden></div>
+<div id="live" hidden>
+<section class="workspace">
+ <article class="panel scope" id="scopeCard">
+  <div class="panelhead">
+   <div class="heading"><i data-i="wave"></i><h2>示波器</h2><a id="scopeLink" target="_blank" rel="noreferrer" title="打开示波器自带远程面板">ZDS3024 Plus<i data-i="external"></i></a></div>
+   <span class="badge" id="scopeStatus">连接中</span><div class="grow"></div>
+   <button class="icon" id="capture" title="保存示波器原屏 PNG 到电脑" aria-label="保存示波器截图"><i data-i="camera"></i></button>
+   <button class="icon" id="expand" title="放大波形" aria-label="放大波形"><i data-i="expand"></i></button>
+  </div>
+  <div id="screenWrap">
+   <img alt="致远示波器实时屏幕" id="screen" hidden>
+   <div id="noScreen"><i data-i="wave"></i><div>正在连接示波器…</div></div>
+  </div>
+  <div class="scopeActions">
+   <div class="group">
+    <button data-run="Run"><i data-i="play"></i>运行</button>
+    <button data-run="Stop"><i data-i="stop"></i>停止</button>
+    <button data-run="Single"><i data-i="single"></i>单次</button>
+   </div>
+   <label class="timebase">时基<select id="base" aria-label="水平时基"></select></label>
+  </div>
+ </article>
+ <article class="panel dmm" id="dmmCard">
+  <div class="panelhead">
+   <div class="heading"><i data-i="meter"></i><h2>万用表</h2><a id="dmmLink" target="_blank" rel="noreferrer" title="打开万用表网页登录">DMM6500<i data-i="external"></i></a></div>
+   <span class="badge" id="dmmStatus">连接中</span><div class="grow"></div>
+   <button id="meterRemote" class="accent" disabled>启用远控</button>
+   <button class="icon" id="captureMeter" disabled title="保存万用表原屏 PNG 到电脑，无需启用远控" aria-label="保存万用表截图"><i data-i="camera"></i></button>
+   <button class="icon" id="login" title="万用表网页登录说明" aria-label="万用表网页登录说明"><i data-i="help"></i></button>
+  </div>
+  <div class="meterBody">
+   <div class="meterDisplay">
+    <div id="meterScreenWrap">
+     <img id="dmmScreen" alt="DMM6500 实时原屏" hidden>
+     <div id="meterScreenEmpty" role="status">
+      <i data-i="meter"></i>
+      <span id="meterScreenMessage">等待连接万用表…</span>
+      <button id="meterScreenRetry" hidden><i data-i="refresh"></i>重试</button>
+     </div>
+    </div>
+    <div class="lcd" id="meterReadout" hidden>
+     <div class="lcdtop"><span id="measureMode">等待测量</span><span id="fresh">连接中</span></div>
+     <div class="digits"><span id="digits">—</span><span id="unit"></span></div>
+     <div class="lcdfoot"><span id="readTime">暂无读数</span><span id="terminal"></span></div>
+    </div>
+    <div class="meterScreenTools">
+     <div class="group" role="group" aria-label="万用表显示方式">
+      <button id="meterOriginal" class="on" aria-pressed="true" aria-controls="meterScreenWrap">原屏</button>
+      <button id="meterDigits" aria-pressed="false" aria-controls="meterReadout">数字</button>
+     </div>
+     <div class="grow"></div>
+     <span class="sub" id="meterScreenTime"></span>
+     <button class="icon" id="meterScreenExpand" title="放大万用表原屏" aria-label="放大万用表原屏" disabled><i data-i="expand"></i></button>
+    </div>
+   </div>
+   <div class="fields">
+    <label>测量功能<select id="mode" aria-label="测量功能"></select></label>
+    <label>量程<select id="range" aria-label="万用表量程"></select></label>
+   </div>
+   <div class="meterButtons">
+    <button id="single"><i data-i="single"></i>单次测量</button>
+    <button id="continuous" class="accent"><i data-i="play"></i><span>连续测量</span></button>
+   </div>
+   <div class="trendtitle"><h3>读数趋势</h3><div class="grow"></div>
+    <div class="group duration"><button data-seconds="30">30 s</button><button class="on" data-seconds="60">1 min</button><button data-seconds="180">3 min</button></div>
+   </div>
+   <div class="plot"><canvas id="trend"></canvas><span id="noPoints">等待新读数</span></div>
+   <div class="stats">
+    <div>最小值<strong id="low">—</strong></div><div>平均值<strong id="mean">—</strong></div><div>最大值<strong id="high">—</strong></div>
+   </div>
+  </div>
+ </article>
+</section>
+<section class="panel values">
+ <div class="panelhead"><div class="heading"><i data-i="sliders"></i><h2>通道与测量</h2></div><div class="grow"></div><span id="sampleRate" class="sub"></span></div>
+ <div class="tablewrap"><table><thead><tr><th>通道</th><th>垂直档位</th><th>最小值</th><th>最大值</th><th>平均值</th><th>峰峰值</th></tr></thead>
+ <tbody id="channels"></tbody></table></div>
+</section>
+</div>
+<section id="files" class="panel" hidden>
+ <div class="panelhead"><div class="heading"><i data-i="video"></i><h2>本地录像</h2></div><div class="grow"></div><button id="videoFolder"><i data-i="folder"></i>录像目录</button><button id="refresh"><i data-i="refresh"></i>刷新</button></div>
+ <div id="videoList"></div>
+ <div class="panelhead"><div class="heading"><i data-i="disk"></i><h2>测量记录</h2></div><div class="grow"></div><button id="fileShots"><i data-i="folder"></i>截图目录</button></div>
+ <div id="fileList"></div>
+ <p class="muted fileHint">MP4 保存在「录像」目录，CSV 保存在 records 目录。录制结束后可在此播放，旧记录的截图仍可打包导出。</p>
+</section>
+<footer><span id="addresses"></span><span id="clock"></span></footer>
+</main>
+<dialog id="dialog">
+ <div class="panelhead"><h2 id="dialogTitle"></h2><div class="grow"></div><button class="icon" id="closeDialog" aria-label="关闭"><i data-i="close"></i></button></div>
+ <div class="dialogbody">
+  <p id="message"></p>
+  <div id="settingsBox" hidden>
+   <fieldset><legend><i data-i="wave"></i>示波器 · ZDS3024 Plus</legend>
+    <label>示波器 IP 地址<input type="text" id="scopeIP" placeholder="留空不连接"></label>
+    <div id="scopeDetail"></div>
+   </fieldset>
+   <fieldset><legend><i data-i="meter"></i>万用表 · DMM6500</legend>
+    <label>万用表 IP 地址<input type="text" id="dmmIP" placeholder="留空不连接"></label>
+    <div id="meterDetail"></div>
+    <label class="check"><input type="checkbox" id="autoDmm">启动时自动远控并连续测量</label>
+    <div>沿用当前档位和量程。若触发任务正在运行，只读取缓存。此选项在下次启动或更换万用表地址时生效。</div>
+   </fieldset>
+   <div id="versionRow">
+    <strong id="appVersion">BenchView</strong>
+    <button id="checkUpdate" title="连接 GitHub 检查正式版本"><i data-i="refresh"></i><span>检查更新</span></button>
+    <a id="releaseLink" target="_blank" rel="noopener noreferrer" hidden>查看发布页<i data-i="external"></i></a>
+   </div>
+   <div id="updateResult" role="status" hidden></div>
+  </div>
+  <div id="loginBox" hidden><a class="btn" id="openDMM" target="_blank" rel="noreferrer">打开万用表网页<i data-i="external"></i></a></div>
+  <div id="presetBox" hidden>
+   <label>设置名称<input id="presetName" type="text" autocomplete="off" maxlength="48" placeholder="例如 电源纹波测量"></label>
+   <label class="check"><input id="saveScope" type="checkbox">示波器 · ZDS3024 Plus</label>
+   <label class="check"><input id="saveDmm" type="checkbox">万用表 · DMM6500</label>
+   <p>双机设置在单台面板只应用当前仪器。在「双机监测」可同时应用两台仪器和记录、录像、趋势选项。同名设置会另存一份。</p>
+  </div>
+  <div id="recordBox" hidden><label class="check"><input type="checkbox" id="withDMM">随记录开启和停止万用表连续测量</label><p>不勾选时可以手动单次测量。间隔内没有新读数，万用表读数列将留空。</p></div>
+  <div id="confirmBar"><button id="cancel">取消</button><button id="confirm" class="primary">确认</button></div>
+ </div>
+</dialog>
+<dialog id="mediaDialog" aria-labelledby="mediaTitle">
+ <form id="mediaForm">
+  <div class="panelhead"><div class="heading"><i id="mediaIcon"></i><h2 id="mediaTitle"></h2></div><div class="grow"></div><button type="button" class="icon" id="mediaClose" aria-label="关闭"><i data-i="close"></i></button></div>
+  <div class="dialogbody">
+   <img id="shotPreview" alt="待保存的截图" hidden>
+   <label id="sourceField" hidden>录像画面<select id="videoSource"></select></label>
+   <label for="mediaName" id="nameLabel">文件名</label>
+   <div class="filename"><input type="text" id="mediaName" maxlength="128" autocomplete="off" spellcheck="false"><span id="mediaExt">.png</span></div>
+   <div id="shotFolderField" hidden>
+    <div class="shotLocation"><span>保存目录</span><div class="grow"></div><button type="button" id="shotFolderDefault">恢复默认目录</button><button type="button" id="shotFolderChoose"><i data-i="folder"></i><span id="shotFolderLabel">选择文件夹</span></button></div>
+    <div id="shotFolderPath" aria-live="polite"></div>
+   </div>
+   <div id="mediaHint"></div><div id="mediaError" role="alert" hidden></div>
+   <div class="mediaActions"><button type="button" id="mediaDefault">使用默认名</button><div class="grow"></div><button type="button" id="mediaCancel">取消</button><button type="submit" id="mediaConfirm" class="primary">保存截图</button></div>
+  </div>
+ </form>
+</dialog>
+<dialog id="playerDialog" aria-labelledby="playerName">
+ <div class="panelhead"><div class="heading"><i data-i="video"></i><h2 id="playerName"></h2></div><div class="grow"></div><button class="icon" id="playerClose" aria-label="关闭播放器"><i data-i="close"></i></button></div>
+ <div id="playerStage">
+  <video id="player" playsinline preload="metadata" aria-label="本地录像"></video>
+  <div class="playerControls">
+   <input type="range" min="0" max="1" value="0" step="0.01" id="seek" aria-label="播放进度">
+   <div class="playerButtons">
+    <button class="icon" id="prevFrame" aria-label="上一帧" title="上一帧（←）"><svg viewBox="0 0 24 24"><path d="M5 4v16M19 5 8 12l11 7z"/></svg></button>
+    <button id="togglePlay" class="accent">播放</button>
+    <button class="icon" id="nextFrame" aria-label="下一帧" title="下一帧（→）"><svg viewBox="0 0 24 24"><path d="M19 4v16M5 5l11 7-11 7z"/></svg></button>
+    <output id="playerTime"></output><div class="grow"></div>
+    <select id="speed" aria-label="播放速度"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+    <button class="icon" id="playerZoom" aria-label="全屏播放" title="全屏播放"><i data-i="expand"></i></button>
+   </div>
+   <div id="playerHint" role="status" hidden></div>
+  </div>
+ </div>
+</dialog>
+<div role="status" id="toast" hidden><span id="toastText"></span><button id="toastUndo" hidden>撤销删除</button></div>
+</body>
+</html>

@@ -1,0 +1,108 @@
+/* The phone has its own connection indicator. The instrument total stays at two. */
+#cameraDot{position:absolute;right:-4px;top:calc(50% - 12px);width:6px;height:6px;border-radius:50%;background:var(--gold)}
+#cameraDot.online{background:var(--a)}
+@media(max-width:1550px){
+ .head .brand{margin-right:12px}.head nav{gap:14px}.head{gap:9px}
+ #profileTools{margin-right:4px}
+}
+@media(min-width:1031px) and (max-width:1260px){
+ .head:has(#profileTools[hidden]) #net{display:flex}
+}
+@media(min-width:1031px) and (max-width:1210px){
+ .head nav button{font-size:13px;gap:5px}
+ .head nav{gap:9px}.head .brand{margin-right:6px}
+ .head nav i{display:none}
+}
+@media(max-width:865px){
+ .head .brand{margin-right:0}.head nav{gap:9px}
+}
+@media(max-width:710px){
+ .head nav{gap:5px}.head nav button{font-size:12px;padding:0 3px;gap:2px}
+}
+@media(max-width:400px){
+ .head nav{gap:1px}.head nav button{font-size:11px;padding:0 2px}
+}
+#camera{
+ display:grid;grid-template-columns:minmax(0,1fr) clamp(322px,26vw,385px);
+ gap:18px;margin-bottom:18px;
+}
+#cameraGallery,#cameraPairing{display:flex;flex-direction:column;min-width:0}
+#camera .panelhead{flex-shrink:0}
+#camera .panelhead button:not(.icon){font-size:12px;height:31px;padding:0 10px}
+#cameraGallery{padding-bottom:16px}
+#cameraGallery:fullscreen{padding-bottom:12px;background:#080c11}
+#cameraStage{
+ flex:1;min-height:clamp(320px,calc(100dvh - 426px),800px);
+ position:relative;overflow:hidden;margin:0 16px;border-radius:7px;
+ background:#070a0e;outline:1px solid var(--line);
+}
+#cameraGallery:fullscreen #cameraStage{min-height:0}
+#cameraStage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#cameraEmpty{
+ position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;
+ padding:20px;text-align:center;gap:9px;color:var(--dim);font-size:13px;
+ background:radial-gradient(ellipse at center,#131e28aa,transparent 78%);
+}
+#cameraEmpty:before{
+ content:'';position:absolute;inset:8%;opacity:.72;
+ --mark:linear-gradient(#364756 0 0);
+ background:var(--mark) left top,var(--mark) left top,var(--mark) right top,var(--mark) right top,
+            var(--mark) left bottom,var(--mark) left bottom,var(--mark) right bottom,var(--mark) right bottom;
+ background-size:22px 2px,2px 22px;background-repeat:no-repeat;
+}
+#cameraEmpty i{width:49px;height:49px;color:#63788b;margin-bottom:6px}
+#cameraEmpty strong{font-size:17px;font-weight:600;color:#c6d2df}
+#cameraInfo{display:flex;align-items:center;gap:14px;margin:14px 17px 0;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+#cameraInfo strong{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#e1e8ee;font-weight:500;font-size:13px}
+#cameraStrip{display:flex;gap:9px;margin:14px 16px 0;padding:2px 1px;overflow:auto;scrollbar-width:thin}
+#cameraStrip button{width:90px;height:64px;flex:none;border:2px solid transparent;border-radius:6px;padding:0;background:#0b1017;overflow:hidden}
+#cameraStrip img{width:100%;height:100%;object-fit:cover}
+#cameraStrip button[aria-pressed=true]{border-color:var(--a)}
+#cameraStrip button:hover{border-color:#8196a8}
+#cameraStrip button:focus-visible{outline-offset:0}
+.cameraBody{display:flex;flex-direction:column;flex:1;padding:0 20px 17px}
+.cameraBody label{font-size:12px;color:var(--dim)}
+.cameraNetwork{display:flex;align-items:center;gap:5px;margin:7px 0 14px}
+#cameraHost{font:14px var(--mono);flex:1;height:35px}
+#cameraHost:disabled{opacity:.84}
+#cameraStart,#cameraStop{width:100%}
+#cameraStop{color:var(--red);border-color:#5d373f;background:#33232a}
+#cameraStop:hover{background:#442a33}
+#cameraSetup ol{counter-reset:step;list-style:none;padding:0;margin:21px 0 12px}
+#cameraSetup li{position:relative;padding-left:39px;margin-bottom:19px;color:var(--dim);line-height:1.7;font-size:13px;counter-increment:step}
+#cameraSetup li:before{content:counter(step);position:absolute;top:1px;left:0;border-radius:50%;width:26px;height:26px;display:grid;place-items:center;background:#173632;color:var(--a);font:600 13px var(--mono)}
+#cameraSetup b,#cameraLink b{display:block;font-size:14px;color:var(--fg);font-weight:600;margin-bottom:3px}
+#cameraCode,#cameraReady{display:flex;flex-direction:column;align-items:center;text-align:center;padding:4px 0 14px;color:var(--dim);font-size:12px;line-height:1.7}
+#cameraCode img{width:174px;height:174px;object-fit:contain;border:5px solid white;background:white;border-radius:7px;image-rendering:pixelated;margin-bottom:10px}
+#cameraReady i{color:var(--a);width:40px;height:40px;margin:19px 0 10px}
+#cameraReveal,#cameraHide{margin-top:14px;font-size:12px;height:31px}
+.cameraModes{display:flex;width:100%;padding:3px;border-radius:8px;background:#0d141d;gap:2px;margin-bottom:13px}
+.cameraModes button{flex:1;font-size:12px;height:31px;border:0;background:transparent;padding:0;color:var(--dim)}
+.cameraModes button[aria-pressed=true]{color:var(--a);background:#193834}
+#cameraGuide{width:100%;margin-top:8px;text-align:left}
+#cameraGuide summary{cursor:pointer;color:var(--a);text-align:center}
+#cameraGuide p{margin:8px 0}
+#cameraGuide strong{color:var(--fg)}
+#cameraFingerprint{display:block;padding:8px 10px;color:var(--fg);background:var(--bg);border-radius:6px;overflow-wrap:anywhere;user-select:all;font:12px/1.5 var(--mono)}
+#cameraError{color:var(--gold);margin:13px 0 7px;font-size:13px;overflow-wrap:anywhere}
+.cameraPrivacy{color:var(--dim);font-size:12px;line-height:1.7;margin:auto 0 0;padding-top:15px}
+@media(max-width:1030px){
+ #camera{gap:13px;grid-template-columns:minmax(0,1fr) 292px}
+ .cameraBody{padding:0 15px 14px}
+ #cameraCount{display:none}
+ #cameraInfo{flex-wrap:wrap;gap:4px 15px}
+ #cameraInfo strong{flex-basis:100%}
+}
+@media(max-width:805px){
+ #camera{grid-template-columns:minmax(0,1fr)}
+ #cameraPairing{order:-1}
+ #cameraStage{min-height:clamp(250px,60vw,420px)}
+ #cameraGallery:fullscreen #cameraStage{min-height:0}
+ #cameraSetup ol{margin-bottom:0}
+ #cameraSetup li{margin-bottom:9px}
+}
+@media(max-width:460px){
+ #camera .panelhead{gap:4px}
+ #camera .panelhead button:not(.icon){gap:4px;padding:0 7px}
+ #cameraGallery .heading i,#camera .panelhead button:not(.icon) i{display:none}
+}

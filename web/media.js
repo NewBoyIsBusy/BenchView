@@ -1,43 +1,64 @@
 'use strict';
 
+const folderKinds={
+  screenshots:{name:'截图',current:'currentShots',open:['openShots','fileShots']},
+  photos:{name:'照片',current:'currentPhotos',open:['cameraOpen']},
+  'phone-videos':{name:'手机录像',current:'currentPhoneVideos',open:['cameraVideoOpen','cameraVideoFolder']},
+  videos:{name:'仪器录像',current:'currentVideos',open:['videoFolder']}
+};
+const folderButtons=kind=>all(kind==='screenshots'?'[data-shot-settings]':'[data-folder-settings="'+kind+'"]');
+
 // A user may spend minutes in the native Windows folder picker.
-async function browseFolder(folder){
-  const res=await fetch('/api/screenshots/folder',{method:'POST',cache:'no-store',
+async function browseFolder(folder,kind='screenshots'){
+  const res=await fetch('/api/'+kind+'/folder',{method:'POST',cache:'no-store',
     headers:{'Content-Type':'application/json','X-BenchView':'1'},
     body:JSON.stringify({action:'choose',folder})});
   const data=await res.json();
-  if(!res.ok)throw new Error(data.error||'无法选择截图目录');
+  if(!res.ok)throw new Error(data.error||'无法选择'+folderKinds[kind].name+'目录');
   return data.folder;
 }
 
-function displayFolder(path){
-  for(const button of all('[data-shot-settings]'))button.title='设置截图目录 · '+path;
-  for(const id of ['openShots','fileShots'])$(id).title='打开截图目录 · '+path;
-  text('currentShots',path);
-  $('currentShots').title=path;
+function displayFolder(path,kind='screenshots'){
+  const {name,current,open}=folderKinds[kind];
+  for(const button of folderButtons(kind))button.title='设置'+name+'目录 · '+path;
+  for(const id of open)$(id).title='打开'+name+'目录 · '+path;
+  text(current,path);$(current).title=path;
+  if(kind==='videos'){
+    text('recordingPath',path);$('recordingPath').title=path;
+  }
 }
 
 (() => {
   const dialog=$('folderDialog'),field=$('folderInput'),browse=$('folderBrowse');
-  let original='',pending=false;
+  const shotHelp=$('folderHelp').textContent;
+  let original='',pending=false,kind='screenshots';
   function lock(locked){
     pending=locked;
     for(const el of dialog.querySelectorAll('button,input'))el.disabled=locked;
   }
   function error(msg=''){text('folderError',msg);show('folderError',!!msg)}
   function close(){if(!pending)dialog.close()}
-  async function open(){
+  async function open(key){
     if(pending||dialog.open)return;
+    kind=key;
+    const name=folderKinds[kind].name;
+    text('folderTitle',name+'保存目录');
+    text('folderHelp',kind==='screenshots'?shotHelp:
+      '设置后，新'+name+'将保存到所选文件夹，列表也会切换到该目录。原有文件留在原处。');
     lock(true);error();
+    field.value=original='';
+    dialog.showModal();
     try{
-      const current=await api('screenshots/folder');
+      const current=await api(kind+'/folder');
       field.value=current.folder;original=current.default;
-      displayFolder(current.folder);
-      lock(false);dialog.showModal();field.focus();field.select();
-    }catch(e){lock(false);toast(e.message,true)}
+      displayFolder(current.folder,kind);
+    }catch(e){error(e.message)}
+    finally{lock(false);field.focus();field.select()}
   }
-  for(const button of all('[data-shot-settings]'))button.onclick=open;
-  api('screenshots/folder').then(data=>displayFolder(data.folder)).catch(()=>{});
+  for(const key of Object.keys(folderKinds)){
+    for(const button of folderButtons(key))button.onclick=()=>open(key);
+    api(key+'/folder').then(data=>displayFolder(data.folder,key)).catch(()=>{});
+  }
   dialog.oncancel=e=>{if(pending)e.preventDefault()};
   $('folderCancel').onclick=$('folderClose').onclick=close;
   field.oninput=()=>error();
@@ -45,7 +66,7 @@ function displayFolder(path){
   browse.onclick=async()=>{
     if(pending)return;
     lock(true);error();browse.querySelector('span').textContent='选择中…';
-    try{field.value=await browseFolder(field.value)}
+    try{field.value=await browseFolder(field.value,kind)}
     catch(e){error(e.message)}
     finally{lock(false);browse.querySelector('span').textContent='选择文件夹';field.focus()}
   };
@@ -54,8 +75,11 @@ function displayFolder(path){
     if(pending)return;
     lock(true);error();
     try{
-      const {folder}=await api('screenshots/folder',{action:'save',folder:field.value});
-      displayFolder(folder);dialog.close();toast('截图目录已保存 · '+folder);
+      const {folder}=await api(kind+'/folder',{action:'save',folder:field.value});
+      displayFolder(folder,kind);dialog.close();
+      toast(folderKinds[kind].name+'目录已保存 · '+folder);
+      if(kind==='videos'){mediaLibrary.videos.reset();listVideos()}
+      else if(kind!=='screenshots')window.cameraFolderChanged(kind);
     }catch(e){error(e.message)}
     finally{lock(false);if(dialog.open)field.focus()}
   };
@@ -75,6 +99,7 @@ function mediaDialog({title,shot,record,submit}){
   text('mediaTitle',title);text('mediaExt',shot?'.png':'.mp4');text('mediaConfirm',confirmLabel);
   show('shotPreview',!!shot);show('sourceField',!shot);show('mediaError',false);
   show('shotFolderField',!!shot);
+  show('recordingLocation',!shot);
   input.value='';
   if(shot){
     const preview=$('shotPreview');
@@ -97,7 +122,7 @@ function mediaDialog({title,shot,record,submit}){
     input.placeholder=defaultName;
     if(original)input.value=defaultName;
     let hint=shot?'正在加载原屏预览…':
-      '静音 MP4 保存到「录像」目录。同名自动编号。';
+      '静音 MP4 保存到上方仪器录像目录，同名自动编号。';
     if(!shot&&source.value!=='dmm')hint+=' 波形刷新取决于示波器和网络。';
     if(!shot&&source.value!=='scope'&&!record?.start_dmm&&!state.dmm.continuous)
       hint+=' 万用表未开启连续采集，录像只显示已有读数及更新状态。';
@@ -109,7 +134,7 @@ function mediaDialog({title,shot,record,submit}){
   input.oninput=()=>show('mediaError',false);
   function lock(flag,picking=false){
     inFlight=flag;
-    for(const id of ['mediaDefault','mediaClose','mediaCancel','mediaConfirm','mediaName','videoSource','shotFolderChoose','shotFolderDefault','shotFolderPath'])$(id).disabled=flag;
+    for(const id of ['mediaDefault','mediaClose','mediaCancel','mediaConfirm','mediaName','videoSource','shotFolderChoose','shotFolderDefault','shotFolderPath','setRecordingFolder'])$(id).disabled=flag;
     text('shotFolderLabel',picking?'选择中…':'选择文件夹');
     text('mediaConfirm',flag&&!picking?(shot?'保存中…':'启动中…'):confirmLabel);
   }
@@ -182,7 +207,7 @@ async function promptVideo(record=null){
 $('videoToggle').onclick=()=>action(async()=>{
   if(state.video.active){
     const result=await post('video/stop',{});
-    if(!result.video.error)toast('已保存至 录像\\'+result.video.name+(result.record.active?'，CSV 仍在记录':''));
+    if(!result.video.error)toast('仪器录像已保存 · '+result.video.name+(result.record.active?'，CSV 仍在记录':''));
   }else await promptVideo();
   if(!$('files').hidden)listVideos();
 });
@@ -248,10 +273,14 @@ $('playerClose').onclick=()=>$('playerDialog').close();
 $('playerDialog').onclose=()=>{
   clip.pause();clip.removeAttribute('src');clip.load();
 };
+let videoListRequest=0;
 async function listVideos(){
   const list=$('videoList');
+  const request=++videoListRequest;
   try{
     const videos=await api('videos');
+    if(request!==videoListRequest)return;
+    mediaLibrary.videos.render(videos);
     list.replaceChildren();
     if(!videos.length){
       list.innerHTML='<p class="fileHint muted">暂无录像。点「开始录像」即可录制 MP4。</p>';
@@ -263,8 +292,9 @@ async function listVideos(){
       row.querySelector('.sub').textContent=humanSize(item.bytes)+' · '+stamp(item.modified,true);
       const button=row.querySelector('button');
       button.disabled=item.active;button.innerHTML=item.active?'录像中':'<i>'+icon('play')+'</i>本地播放';
-      button.onclick=()=>playVideo(item.name);
+      if(!item.active)mediaLibrary.videos.attach(button,item,()=>playVideo(item.name));
+      row.append(mediaLibrary.videos.actions(item));
       list.append(row);
     }
-  }catch(e){list.textContent='录像列表读取失败，'+e.message}
+  }catch(e){if(request===videoListRequest)list.textContent='录像列表读取失败，'+e.message}
 }

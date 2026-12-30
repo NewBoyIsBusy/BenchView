@@ -26,6 +26,7 @@ class UpdateTests(unittest.TestCase):
         self.https.assert_not_called()
         result = self.release(tag_name='v99.0.0', html_url='https://untrusted.invalid/')
         self.assertEqual(result['status'], 'available')
+        self.assertEqual(result['latest'], 'v99.0.0')
         self.assertEqual(result['url'], f'https://github.com/{updates.REPOSITORY}/releases')
         self.assertEqual(result['url'], installed['url'])
         self.https.assert_called_once_with('api.github.com', timeout=5)
@@ -49,7 +50,9 @@ class UpdateTests(unittest.TestCase):
         for tag in (None, 2, [], 'v1', 'v2.0.0-rc.1', '01.2.3', '2.0.0\n',
                     '2.0.0/../../file', '<a href="javascript:bad">', '９.８.７'):
             with self.subTest(tag=tag):
-                self.assertEqual(self.release(tag_name=tag)['status'], 'error')
+                info = self.release(tag_name=tag)
+                self.assertEqual(info['status'], 'error')
+                self.assertNotIn('latest', info)
         for data in (b'{}', b'[]', b'not json', b' ' * updates._MAX_RESPONSE + b'{}'):
             self.response.read.return_value = data
             self.assertEqual(updates.check_update()['status'], 'error')

@@ -3,94 +3,24 @@
 from collections import OrderedDict
 from datetime import datetime
 import hashlib
-from itertools import count
+from itertools import count, islice
 import os
 from pathlib import Path
 import re
 import shutil
 import stat
-import struct
 import tempfile
 import threading
 from typing import BinaryIO, Callable
 
 from screenshots import _stem
-from video_library import _bounds
+from video_library import VideoBin, _bounds, _inspect, _open, _rename, _stamp
 
 
 MAX_VIDEO_BYTES = 2 * 1024**3
 _MIMES = {'.mp4': 'video/mp4', '.mov': 'video/quicktime', '.m4v': 'video/mp4',
           '.3gp': 'video/3gpp'}
-_BAD_VIDEO = '录像不完整或格式不支持，请选择 MP4、MOV、M4V 或 3GP 视频'
 _CHUNK = 256 * 1024
-
-
-def _inspect(stream, length):
-    """Walk only the relevant ISO BMFF boxes. Never read whole media payloads."""
-    budget = 50_000
-
-    def read(offset, size):
-        stream.seek(offset)
-        data = stream.read(size)
-        if len(data) != size:
-            raise ValueError(_BAD_VIDEO)
-        return data
-
-    def boxes(offset, end):
-        nonlocal budget
-        while offset < end:
-            budget -= 1
-            if budget < 0 or offset + 8 > end:
-                raise ValueError(_BAD_VIDEO)
-            size, kind = struct.unpack('>I4s', read(offset, 8))
-            header = 8
-            if size == 1:
-                size = int.from_bytes(read(offset + 8, 8), 'big')
-                header = 16
-            elif size == 0:
-                size = end - offset
-            if size < header or offset + size > end:
-                raise ValueError(_BAD_VIDEO)
-            yield kind, offset + header, offset + size
-            offset += size
-
-    def video_track(start, end):
-        for kind, lo, hi in boxes(start, end):
-            if kind == b'mdia':
-                for tag, a, b in boxes(lo, hi):
-                    if tag == b'hdlr' and b - a >= 12 and read(a + 8, 4) == b'vide':
-                        return True
-        return False
-
-    extension = None
-    track = media = False
-    for kind, lo, hi in boxes(0, length):
-        if kind == b'ftyp':
-            if extension or hi - lo < 8 or (hi - lo) % 4:
-                raise ValueError(_BAD_VIDEO)
-            brand = read(lo, 4)
-            if brand == b'qt  ':
-                extension = '.mov'
-            elif brand in (b'M4V ', b'M4VH', b'M4VP'):
-                extension = '.m4v'
-            elif brand.startswith((b'3gp', b'3gr', b'3gs', b'3ge', b'3gg')):
-                extension = '.3gp'
-            elif brand in (b'isom', b'mp41', b'mp42', b'avc1', b'MSNV', b'dash',
-                           b'hvc1', b'hev1') or re.fullmatch(b'iso[0-9]', brand):
-                extension = '.mp4'
-            else:
-                raise ValueError(_BAD_VIDEO)
-        elif extension is None and kind not in (b'wide', b'free', b'skip'):
-            raise ValueError(_BAD_VIDEO)
-        elif kind == b'mdat' and hi > lo:
-            media = True
-        elif kind == b'moov':
-            for tag, a, b in boxes(lo, hi):
-                if tag == b'trak' and video_track(a, b):
-                    track = True
-    if not (extension and media and track):
-        raise ValueError(_BAD_VIDEO)
-    return extension
 
 
 def _identity(path):
@@ -99,20 +29,7 @@ def _identity(path):
             or not 0 < info.st_size <= MAX_VIDEO_BYTES
             or getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
         raise FileNotFoundError
-    key = f'{path.name}:{info.st_mtime_ns}:{info.st_size}:{info.st_ino}'
-    return hashlib.blake2s(os.fsencode(key), digest_size=16).hexdigest(), info
-
-
-def _open(path, info):
-    handle = path.open('rb')
-    try:
-        opened = os.fstat(handle.fileno())
-        if not os.path.samestat(info, opened) or opened.st_nlink != 1:
-            raise FileNotFoundError
-        return handle
-    except Exception:
-        handle.close()
-        raise
+    return _stamp(path.name, info), info
 
 
 def _space(folder, remaining):
@@ -126,6 +43,8 @@ class PhoneVideos:
         self._lock = threading.Lock()
         self._entries = {}
         self._uploads = OrderedDict()
+        self._bin = VideoBin()
+        self._trashed_uploads = OrderedDict()
         self._summary = (0, '')
         try:
             self._refresh()
@@ -165,10 +84,12 @@ class PhoneVideos:
         path, info = self._entries[key]
         return dict(id=key, name=path.name, size=info.st_size, time=info.st_mtime)
 
-    def list(self):
+    def list(self, offset=0):
+        if type(offset) is not int or offset < 0 or offset > 2**31:
+            raise ValueError('无效的录像列表位置')
         with self._lock:
             self._refresh()
-            return [self._item(key) for key in reversed(tuple(self._entries)[-12:])]
+            return [self._item(key) for key in islice(reversed(self._entries), offset, offset + 12)]
 
     def summary(self):
         return self._summary
@@ -181,6 +102,48 @@ class PhoneVideos:
         if _identity(path)[0] != key:
             raise FileNotFoundError
         return path, info
+
+    def _take_retries(self, key):
+        retries = {uid: digest for uid, (item, digest) in self._uploads.items() if item == key}
+        for uid in retries:
+            del self._uploads[uid]
+        return retries
+
+    def _reindex(self, path, retries):
+        key, info = _identity(path)
+        self._entries[key] = path, info
+        self._entries = dict(sorted(self._entries.items(), key=lambda kv: kv[1][1].st_mtime_ns))
+        self._summary = len(self._entries), next(reversed(self._entries), '')
+        for uid, digest in retries.items():
+            self._uploads.setdefault(uid, (key, digest))
+        while len(self._uploads) > 256:
+            self._uploads.popitem(last=False)
+        return key
+
+    def trash(self, video_id, active=''):
+        with self._lock:
+            path, info = self._entry(video_id)
+            result = self._bin.trash(path, info, active)
+            self._trashed_uploads[result['id']] = self._take_retries(video_id)
+            if len(self._trashed_uploads) > 4096:
+                self._trashed_uploads.popitem(last=False)
+            del self._entries[video_id]
+            self._summary = len(self._entries), next(reversed(self._entries), '')
+            return result
+
+    def restore(self, token):
+        with self._lock:
+            result = self._bin.restore(self.folder, token)
+            self._reindex(self.folder / result['name'], self._trashed_uploads.pop(token, {}))
+            return result
+
+    def rename(self, video_id, new_name, active=''):
+        with self._lock:
+            path, info = self._entry(video_id)
+            new_path = _rename(path, info, active, new_name)
+            del self._entries[video_id]
+            key = self._reindex(new_path, self._take_retries(video_id))
+            return dict(id=key, name=new_path.name)
 
     def save(self, stream: BinaryIO, length: int, name: str, upload_id: str,
              cancelled: Callable[[], bool]) -> dict:

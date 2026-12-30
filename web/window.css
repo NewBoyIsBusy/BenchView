@@ -1,0 +1,32 @@
+.desktopFrame header .shell.head {padding-right:0;user-select:none}
+.desktopFrame header .head>.grow {align-self:stretch;min-width:35px}
+.desktopFrame #windowButtons {display:flex;align-items:stretch;margin-right:-9px}
+.desktopFrame #windowButtons button,.desktopFrame #exit {
+  display:grid;place-items:center;flex:none;height:var(--top);width:44px;padding:0;
+  color:var(--fg);background:transparent;border:none;border-radius:0
+}
+.desktopFrame #windowButtons button:hover {background:var(--tint);color:var(--a)}
+.desktopFrame #exit:hover {background:#c42b1c;color:white}
+.desktopFrame :is(#windowButtons,#exit) svg {
+  width:12px;height:12px;stroke-width:1;stroke-linecap:butt;stroke-linejoin:miter
+}
+.desktopFrame :is(#windowButtons button,#exit):focus-visible {outline-offset:-4px}
+.windowMaximized #windowEdges {display:none}
+#windowEdges div {position:fixed;z-index:100;user-select:none;touch-action:none}
+#windowEdges [data-edge^=n] {top:0;height:5px}
+#windowEdges [data-edge^=s] {bottom:0;height:5px}
+#windowEdges [data-edge$=e] {right:0;width:5px}
+#windowEdges [data-edge$=w] {left:0;width:5px}
+#windowEdges :is([data-edge=n],[data-edge=s]) {left:0;right:0}
+#windowEdges :is([data-edge=e],[data-edge=w]) {top:0;bottom:0}
+#windowEdges div:nth-child(n+5) {width:9px;height:9px}
+@media(max-width:1000px){
+  .desktopFrame #windowButtons button,.desktopFrame #exit {width:37px}
+  .desktopFrame #profileTools #presetSelect {width:139px}
+  .desktopFrame #profileTools button {padding-inline:7px}
+  .desktopFrame header .head .brand {margin-right:5px}
+}
+@media(max-width:835px){
+  .desktopFrame #windowButtons {margin-right:-4px}
+  .desktopFrame #windowButtons button,.desktopFrame #exit {height:33px}
+}

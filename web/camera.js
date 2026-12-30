@@ -57,7 +57,13 @@
 
   const photoUrl=id=>'/api/camera/photo?id='+encodeURIComponent(id);
   const player=$('cameraVideo'),videoDialog=$('cameraVideoDialog');
-  let videoKey='';
+  let videoKey='',photoOffset=0,videoOffset=0;
+  const photosView=mediaLibrary.photos,videosView=mediaLibrary['phone-videos'];
+  function turnPage(photos,offset){
+    if(photos){photoOffset=offset;selected='';galleryKey=null}
+    else{videoOffset=offset;videoKey=null}
+    if(pending)refreshQueued=true;else refresh();
+  }
   function videoHint(message,problem=false){
     text('cameraVideoHint',message);
     $('cameraVideoHint').classList.toggle('error',problem);
@@ -90,11 +96,12 @@
     liveFrame();
   };
   function videos(){
-    const rows=info.videos||[],key=rows.map(v=>v.id).join('/');
+    const rows=info.videos||[],key=[info.video_count,info.video_offset,...rows.map(v=>v.id)].join('/');
     const count=info.video_count||0;
-    text('cameraVideoCount',count>rows.length?'最近 '+rows.length+' 段 · 共 '+count+' 段':count?count+' 段':'等待手机上传');
+    text('cameraVideoCount',count?'共 '+count+' 段':'等待手机上传');
     if(videoKey===key)return;
     videoKey=key;
+    videosView.render(rows,count,videoOffset,n=>turnPage(false,n));
     $('cameraVideoList').replaceChildren(...rows.map(v=>{
       const button=document.createElement('button'),play=document.createElement('i');
       const details=document.createElement('span'),name=document.createElement('b'),meta=document.createElement('small');
@@ -103,16 +110,19 @@
       name.textContent=v.name;
       meta.textContent=stamp(v.time,true)+' · '+(v.size>=2**30?(v.size/2**30).toFixed(2)+' GiB':humanSize(v.size));
       details.append(name,meta);button.append(play,details);
-      button.onclick=()=>playVideo(v);
-      return button;
+      videosView.attach(button,v,()=>playVideo(v));
+      const card=document.createElement('div');card.className='videoTile';
+      card.append(button,videosView.actions(v));
+      return card;
     }));
   }
   function gallery(){
-    const {photos,count}=info, key=photos.map(p=>p.id).join('/');
+    const {photos,count}=info, key=[count,info.photo_offset,...photos.map(p=>p.id)].join('/');
     text('cameraCount',count?count+' 张':'');
     if(galleryKey===key)return;
     const strip=$('cameraStrip');
     galleryKey=key;
+    photosView.render(photos,count,photoOffset,n=>turnPage(true,n));
     if(!photos.some(p=>p.id===selected))selected='';
     strip.replaceChildren(...photos.map(p=>{
       const btn=document.createElement('button'),img=new Image();
@@ -120,7 +130,7 @@
       btn.title=p.name+' · '+stamp(p.time,true);
       img.alt=p.name;img.src=photoUrl(p.id)+'&thumb=1';
       btn.append(img);
-      btn.onclick=()=>{selected=p.id;stage()};
+      photosView.attach(btn,p,()=>{selected=p.id;stage()});
       return btn;
     }));
     strip.scrollLeft=0;
@@ -166,6 +176,11 @@
     $('cameraExpand').disabled=!photo&&!lastFrame;
     for(const b of $('cameraStrip').children)b.setAttribute('aria-pressed',String(photo?.id===b.dataset.id));
     if(photo){
+      const actions=$('photoActions');
+      if(actions.dataset.id!==photo.id){
+        photosView.actions(photo,actions);
+        actions.dataset.id=photo.id;
+      }
       text('cameraName',photo.name);$('cameraName').title=photo.name;
       text('cameraResolution',photo.width+' × '+photo.height+' · '+humanSize(photo.size));
       text('cameraTime',stamp(photo.time,true));
@@ -195,12 +210,16 @@
     $('cameraExpand').title=document.fullscreenElement?'退出全屏（Esc）':'全屏查看';
   });
 
+  let refreshQueued=false;
   async function refresh(command='',body){
     if(pending||ended)return;
     pending=true;error();pairing();
     try{
-      const next=await api('camera'+command,body);
-      if(ended)return;
+      const search='?photos='+photoOffset+'&videos='+videoOffset;
+      let next=await api('camera'+(command||search),body);
+      if(command&&(photoOffset||videoOffset))next=await api('camera'+search);
+      if(ended||refreshQueued)return;
+      photoOffset=next.photo_offset||0;videoOffset=next.video_offset||0;
       if(next.online!==info?.online||next.active!==info?.active)reveal=false;
       const host=$('cameraHost'), choice=host.value;
       const hosts=next.hosts.slice();
@@ -222,8 +241,38 @@
     }finally{
       pending=false;
       if(!ended)pairing();
+      if(refreshQueued){refreshQueued=false;refresh()}
     }
   }
+  window.cameraMediaChanged=(kind,focus)=>{
+    summary=undefined;retryAt=0;
+    if(kind==='photos'){selected=focus||'';galleryKey=null}
+    else videoKey=null;
+    if(pending){refreshQueued=true;return}
+    return refresh();
+  };
+  window.cameraFolderChanged=(kind='photos')=>{
+    // Invalidate IDs even when two folders contain files with identical names.
+    retryAt=0;
+    summary=undefined;
+    if(kind==='photos'){
+      photoOffset=0;photosView.reset();
+      selected='';galleryKey=null;
+      $('cameraStrip').replaceChildren();
+      $('cameraPreview').removeAttribute('src');
+      show('cameraStrip',false);text('cameraCount','');
+      if(info)info={...info,photos:[],count:0};
+      stage();
+    }else{
+      videoOffset=0;videosView.reset();
+      videoKey=null;
+      $('cameraVideoList').replaceChildren();
+      text('cameraVideoCount','');
+      if(info)info={...info,videos:[],video_count:0};
+    }
+    if(pending){refreshQueued=true;return}
+    return refresh();
+  };
   $('cameraRefresh').onclick=()=>refresh();
   $('cameraStart').onclick=()=>refresh('/start',{host:$('cameraHost').value});
   $('cameraStop').onclick=()=>refresh('/stop',{});
@@ -241,14 +290,14 @@
       toast('已收到手机照片，已保存到电脑');
     }
     if(previous&&s.latest_video&&s.latest_video!==previous.latest_video&&s.video_count>=(previous.video_count||0)&&!failed&&$('toastUndo').hidden){
-      toast('视频已保存到「手机录像」目录');
+      toast('已收到手机录像，已保存到电脑');
     }
     if(!visible()){clearFrame();return}
     if(!!previous?.unreachable!==failed)pairing();
     if(failed){clearFrame();stage();return}
     if(!pending&&Date.now()>=retryAt&&(!info||s.active!==info.active||s.online!==info.online||
-       s.count!==info.count||(s.latest||'')!==(info.photos[0]?.id||'')||
-       s.video_count!==info.video_count||(s.latest_video||'')!==(info.videos?.[0]?.id||'')))refresh();
+       s.count!==info.count||(s.latest||'')!==(info.latest||'')||
+       s.video_count!==info.video_count||(s.latest_video||'')!==(info.latest_video||'')))refresh();
     if(!!previous?.frame!==!!summary.frame)stage();
     else liveFrame();
   };

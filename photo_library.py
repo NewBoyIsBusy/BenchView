@@ -3,13 +3,15 @@
 import hashlib
 import os
 import re
+import secrets
 import stat
 import threading
 from collections import OrderedDict
+from contextlib import suppress
 from datetime import datetime
 from functools import lru_cache
 from io import BytesIO
-from itertools import count
+from itertools import count, islice
 from pathlib import Path
 
 from screenshots import _stem
@@ -78,8 +80,37 @@ def _regular(path):
 
 def _identifier(path, info):
     # A browser may refer to an inventory entry, never to an arbitrary filename.
-    key = f"{path.name}:{info.st_mtime_ns}:{info.st_size}:{info.st_ino}"
+    key = f"{path.name}:{info.st_mtime_ns}:{info.st_size}:{info.st_dev}:{info.st_ino}"
     return hashlib.blake2s(os.fsencode(key), digest_size=16).hexdigest()
+
+
+def _check_folder(path):
+    if path.is_symlink() or path.is_junction():
+        raise ValueError("照片文件夹不能指向其他目录")
+    if path.exists():
+        info = path.lstat()
+        if (not stat.S_ISDIR(info.st_mode)
+                or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise ValueError("照片文件夹不可用")
+
+
+def _move_photo(source, target, photo_id):
+    # Recheck after reading the original. Never replace a file created concurrently.
+    for folder in (source.parent, target.parent):
+        _check_folder(folder)
+    if target.is_symlink() or target.is_junction() or target.exists():
+        raise ValueError("目标位置已有同名文件，未覆盖")
+    if _identifier(source, _regular(source)) != photo_id:
+        raise FileNotFoundError
+    try:
+        if os.name == "nt":
+            source.rename(target)
+        else:
+            # POSIX rename() can overwrite an existing file.
+            os.link(source, target, follow_symlinks=False)
+            source.unlink()
+    except FileExistsError as exc:
+        raise ValueError("目标位置已有同名文件，未覆盖") from exc
 
 
 class PhotoLibrary:
@@ -89,6 +120,9 @@ class PhotoLibrary:
         self._summary = (0, "")
         self._entries = {}
         self._sizes = {}
+        self._digests = {}
+        self._invalid = set()
+        self._deleted = {}
         self._uploads = OrderedDict()
         self._thumbnails = OrderedDict()
         try:
@@ -98,8 +132,7 @@ class PhotoLibrary:
             pass
 
     def _directory(self, create=False):
-        if self.folder.is_symlink() or self.folder.is_junction():
-            raise ValueError("照片文件夹不能指向其他目录")
+        _check_folder(self.folder)
         if create:
             self.folder.mkdir(exist_ok=True, parents=True)
             self._directory()
@@ -120,8 +153,13 @@ class PhotoLibrary:
                 except OSError:
                     continue
                 entries[_identifier(path, info)] = (path, info)
+        # Remember previously rejected images so page offsets count valid photos.
+        self._invalid.intersection_update(entries)
+        for key in self._invalid:
+            del entries[key]
         self._entries = dict(sorted(entries.items(), key=lambda item: item[1][1].st_mtime_ns))
         self._sizes = {key: size for key, size in self._sizes.items() if key in self._entries}
+        self._digests = {key: digest for key, digest in self._digests.items() if key in self._entries}
         self._update_summary()
 
     def _update_summary(self):
@@ -137,12 +175,17 @@ class PhotoLibrary:
             raise FileNotFoundError
         path, _ = self._entries[photo_id]
         info = _regular(path)
-        if _identifier(path, info) != photo_id:
+        if (path.parent != self.folder or path.suffix.lower() not in _SUFFIXES
+                or _identifier(path, info) != photo_id):
             raise FileNotFoundError
         return path, info
 
     def _read(self, photo_id):
         path, info = self._checked_entry(photo_id)
+        return self._read_original(path, info)
+
+    @staticmethod
+    def _read_original(path, info):
         with path.open("rb") as stream:
             opened = os.fstat(stream.fileno())
             if not os.path.samestat(info, opened) or opened.st_nlink != 1:
@@ -152,24 +195,113 @@ class PhotoLibrary:
     def _item(self, photo_id):
         path, info = self._entries[photo_id]
         if photo_id not in self._sizes:
-            self._sizes[photo_id] = _inspect(self._read(photo_id))[1:]
+            data = self._read(photo_id)
+            self._sizes[photo_id] = _inspect(data)[1:]
+            self._digests[photo_id] = hashlib.sha256(data).digest()
         width, height = self._sizes[photo_id]
         return dict(id=photo_id, name=path.name, time=info.st_mtime, size=info.st_size,
                     width=width, height=height)
 
-    def list(self):
+    def list(self, offset=0):
+        if type(offset) is not int or offset < 0:
+            raise ValueError("无效的照片起始位置")
         with self._lock:
             self._refresh()
             photos = []
-            for photo_id in reversed(tuple(self._entries)):
+            for photo_id in islice(reversed(tuple(self._entries)), min(offset, len(self._entries)), None):
                 try:
                     photos.append(self._item(photo_id))
-                except (OSError, ValueError):
+                except ValueError:
+                    self._invalid.add(photo_id)
+                    del self._entries[photo_id]
+                except OSError:
                     del self._entries[photo_id]
                 if len(photos) == 12:
                     break
             self._update_summary()
             return photos
+
+    def _check_parents(self):
+        for parent in reversed(self.folder.parents):
+            _check_folder(parent)
+
+    def _original_for_edit(self, photo_id):
+        self._check_parents()
+        path, info = self._checked_entry(photo_id)
+        data = self._read_original(path, info)
+        digest = hashlib.sha256(data).digest()
+        if photo_id in self._digests and digest != self._digests[photo_id]:
+            raise ValueError("照片内容已变更，请刷新后重试")
+        _inspect(data, decode=True)
+        return path, info, digest
+
+    def rename(self, photo_id, new_name):
+        if not isinstance(new_name, str) or re.search(r"[\u202a-\u202e\u2066-\u2069]", new_name):
+            raise ValueError("无效的照片名称")
+        with self._lock:
+            path, info, digest = self._original_for_edit(photo_id)
+            stem = _stem(new_name, "", path.suffix.lower())
+            target = path.with_name(stem + path.suffix)
+            if target.name == path.name:
+                return dict(id=photo_id, name=path.name)
+            _move_photo(path, target, photo_id)
+            new_id = _identifier(target, info)
+            self._thumbnails.pop(photo_id, None)
+            for upload_id, previous in self._uploads.items():
+                if previous == photo_id:
+                    self._uploads[upload_id] = new_id
+            self._refresh()
+            self._digests[new_id] = digest
+            return dict(id=new_id, name=target.name)
+
+    def trash(self, photo_id):
+        with self._lock:
+            path, _, digest = self._original_for_edit(photo_id)
+            trash = self._directory() / "已删除"
+            _check_folder(trash)
+            trash.mkdir(exist_ok=True)
+            _check_folder(trash)
+            token = secrets.token_hex(16)
+            slot = trash / token
+            slot.mkdir()
+            try:
+                _check_folder(slot)
+                _move_photo(path, slot / path.name, photo_id)
+            except (OSError, ValueError):
+                with suppress(OSError):
+                    slot.rmdir()
+                raise
+            # Only tokens issued by this instance can restore a known original.
+            self._deleted[token] = (path.name, photo_id, digest)
+            del self._entries[photo_id]
+            self._sizes.pop(photo_id, None)
+            self._digests.pop(photo_id, None)
+            self._thumbnails.pop(photo_id, None)
+            self._update_summary()
+            return dict(id=token, name=path.name)
+
+    def restore(self, token):
+        with self._lock:
+            if not isinstance(token, str) or token not in self._deleted:
+                raise ValueError("撤销已失效，可从“已删除”文件夹手动移回原图")
+            name, photo_id, digest = self._deleted[token]
+            self._check_parents()
+            trash = self._directory() / "已删除"
+            slot = trash / token
+            _check_folder(trash)
+            _check_folder(slot)
+            path = slot / name
+            info = _regular(path)
+            if (_identifier(path, info) != photo_id
+                    or hashlib.sha256(self._read_original(path, info)).digest() != digest):
+                raise ValueError("已删除的照片已变更，无法撤销")
+            _move_photo(path, self.folder / name, photo_id)
+            del self._deleted[token]
+            with suppress(OSError):
+                slot.rmdir()
+            self._refresh()
+            self._digests[photo_id] = digest
+            return dict(name=name)
 
     def preview(self, photo_id, thumb=False):
         with self._lock:
@@ -197,6 +329,8 @@ class PhotoLibrary:
             # retries after a lost HTTP reply must not write a second photo.
             if upload_id in self._uploads:
                 photo_id = self._uploads[upload_id]
+                if photo_id not in self._entries:
+                    raise ValueError("照片已移走或删除，请重新选择后上传")
                 if self._read(photo_id) != data:
                     raise ValueError("上传编号已用于另一张照片，请重新选择")
                 return self._item(photo_id)
@@ -223,6 +357,7 @@ class PhotoLibrary:
             photo_id = _identifier(path, info)
             self._entries[photo_id] = path, info
             self._sizes[photo_id] = width, height
+            self._digests[photo_id] = hashlib.sha256(data).digest()
             self._uploads[upload_id] = photo_id
             if len(self._uploads) > 256:
                 self._uploads.popitem(last=False)

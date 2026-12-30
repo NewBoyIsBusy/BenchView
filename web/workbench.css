@@ -65,6 +65,17 @@ body button.danger,#cameraStop,#videoToggle.danger,#continuous.active,#frontCont
 header {position:sticky;top:0;z-index:20;background:var(--chrome);border-color:var(--line)}
 header .shell.head {height:var(--top);width:100%;padding:0 15px;gap:9px;flex-wrap:nowrap}
 header .head .brand {font-size:19px;letter-spacing:-.45px;gap:9px;margin-right:12px}
+.brandArea {position:relative}
+header .head #brandButton {position:relative;display:flex;align-items:center;padding:0 4px 0 0;border:0;background:none;color:var(--fg);font-weight:650}
+#brandButton #updateDot {position:absolute;top:1px;right:-5px;width:9px;height:9px;border-radius:50%;
+  background:#ff404d;box-shadow:0 0 0 2px var(--chrome);pointer-events:none}
+#updatePanel {position:absolute;top:calc(100% + 8px);left:0;z-index:2;width:min(285px,90vw);display:grid;gap:7px;
+  padding:15px 17px;background:var(--panel);color:var(--fg);border:1px solid var(--edge);
+  border-radius:6px;box-shadow:0 8px 32px #0004}
+#versionTitle {font-size:14px}
+#versionSummary {color:var(--dim);font-size:12px;line-height:1.7}
+#versionLink {display:inline-flex;align-items:center;gap:5px;width:fit-content;margin-top:4px}
+#versionLink i {width:14px}
 .pageLabel {border-left:1px solid var(--edge);padding-left:19px;font-size:15px;white-space:nowrap}
 .head .pageLabel strong {font-weight:600}
 header .head nav {
@@ -311,4 +322,35 @@ body:has(#themeDialog[open]) #dialog::backdrop {background:transparent}
   #front .frontbar button:not(.icon) {padding:0 5px}
   .frontbar button.icon {width:25px}
   #front #dmmActions {flex-wrap:wrap}
+}
+
+/* Saved locations share the same picker and theme colours in all views. */
+#settingsBox #settingsShots {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;
+  margin-top:10px;padding-top:10px
+}
+#settingsShots button,#recordingLocation button {
+  justify-content:flex-start;min-width:0;font-size:12px;gap:6px;padding:0 8px
+}
+#settingsShots button i,[data-folder-settings] i {color:var(--a)}
+#settingsShots button span,#recordingPath {
+  flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  color:var(--dim);font:12px var(--mono);text-align:left
+}
+#settingsShots button span {border-left:1px solid var(--line);padding-left:7px}
+@media(min-width:511px){
+  #settingsBox fieldset>label:not(.check) {display:grid;grid-template-columns:105px minmax(0,1fr);align-items:center}
+  #settingsBox fieldset {margin-top:9px;padding-block:9px}
+  #dialog:has(#settingsBox:not([hidden])) #confirmBar {margin-top:15px}
+}
+#recordingLocation {display:flex;align-items:center;gap:9px;margin-top:13px}
+#files .panelhead button {padding:0 10px;font-size:12px}
+#files .panelhead,#cameraGallery .panelhead,#cameraVideos .panelhead {
+  height:auto;min-height:43px;padding-block:5px;flex-wrap:wrap
+}
+@media(max-width:510px){
+  #settingsBox #settingsShots {grid-template-columns:minmax(0,1fr);gap:4px}
+  #files .panelhead,#camera .panelhead {padding-inline:7px;gap:5px}
+  #files .panelhead button,#camera .panelhead button:not(.icon) {padding:0 6px}
+  #files .panelhead i,#cameraVideoCount {display:none}
 }

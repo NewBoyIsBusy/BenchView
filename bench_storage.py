@@ -9,7 +9,8 @@ import stat
 import tempfile
 
 
-_CONFIG = ('devices.json', 'display.json', 'screenshot-folder.json')
+_CONFIG = ('devices.json', 'display.json', 'screenshot-folder.json',
+           'photos-folder.json', 'phone-videos-folder.json', 'videos-folder.json')
 _MEDIA = {
     '截图': {'.png'},
     '录像': {'.mp4'},

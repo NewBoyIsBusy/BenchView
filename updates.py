@@ -1,11 +1,11 @@
-"""Manual, read-only checks of this project's public GitHub releases."""
+"""Read-only version checks against this project's public GitHub releases."""
 
 import http.client
 import json
 import re
 
 
-VERSION = '1.0.2'
+VERSION = '1.0.3'
 REPOSITORY = 'NewBoyIsBusy/BenchView'
 _MAX_RESPONSE = 1_048_576
 
@@ -23,7 +23,7 @@ def _version(tag):
 
 
 def check_update():
-    """Contact only the configured GitHub API endpoint after a user click."""
+    """Return metadata only. Never follow a release link or download binaries."""
     def result(status, message):
         return dict(version_info(), status=status, message=message)
 
@@ -62,7 +62,7 @@ def check_update():
         return result('error', '无法识别 GitHub 发布版本，请手动查看发布页。')
 
     if latest > current:
-        return result('available', f'发现新版本 {tag}，请前往发布页下载。')
+        return dict(result('available', f'发现新版本 {tag}，可前往发布页下载。'), latest=tag)
     if latest < current:
         return result('current', f'当前版本高于公开版本 {tag}。')
     return result('current', '已是最新正式版本。')

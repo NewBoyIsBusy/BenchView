@@ -27,10 +27,11 @@ from urllib.parse import urlsplit, parse_qs
 
 from dmm import DMM, MeterScreen, probe_meter, trigger_idle
 from scope import Scope
-from screenshots import ScreenshotFolders, save_png
+from screenshots import FolderPreference, ScreenshotFolders, save_png
 from video import VideoRecorder
 from video_frame import render_frame
 from video_library import list_videos, video_folder, serve_video
+import video_library
 from measurements import Recorder, validate_interval
 from presets import Presets, ui_settings, valid_name
 from updates import VERSION, check_update, version_info
@@ -42,7 +43,9 @@ PROGRAM = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False)
 WWW = HERE / 'web'
 DEFAULTS = {'scope': '', 'dmm': ''}
 PORT = 17605
-THEMES = ('navy', 'light', 'hybrid', 'contrast')
+THEMES = ('light', 'navy', 'hybrid', 'contrast')
+MEDIA_FOLDERS = {'photos': '照片', 'phone-videos': '手机录像', 'videos': '录像'}
+FOLDER_ROUTES = {'/api/' + key + '/folder': key for key in (*MEDIA_FOLDERS, 'screenshots')}
 
 
 def launch(func, *args):
@@ -285,6 +288,7 @@ class Bench:
         self.display_file = home / 'display.json'
         self.wide = dict(scope=False, dmm=False)
         self.theme = THEMES[0]
+        self.auto_update = True
         try:
             if not self.display_file.is_symlink() and self.display_file.stat().st_size <= 1024:
                 values = json.loads(self.display_file.read_text('utf-8'))
@@ -292,6 +296,7 @@ class Bench:
                     self.wide = {key: values.get(key) is True for key in self.wide}
                     if values.get('theme') in THEMES:
                         self.theme = values['theme']
+                    self.auto_update = values.get('auto_update', True) is True
         except (OSError, ValueError):
             pass
         hosts = DEFAULTS
@@ -311,10 +316,14 @@ class Bench:
         self.last_seen = time.monotonic()
         self.pending_shots = {}
         self.shot_folders = ScreenshotFolders(home)
-        self.camera = PhoneCamera(home, WWW)
+        self.folders = {key: FolderPreference(home, name, key+'-folder.json')
+                        for key, name in MEDIA_FOLDERS.items()}
+        self.folders['screenshots'] = self.shot_folders
+        self.camera = PhoneCamera(home, WWW, photos=self.folders['photos'].current,
+                                  videos=self.folders['phone-videos'].current)
         self.desktop_open = False
         self.window = None
-        self.video = VideoRecorder(home / '录像')
+        self.video = VideoRecorder(self.folders['videos'].current)
         self.linked_meter = self.linked_video = False
         self.devices = {}
         self.connect(hosts)
@@ -365,6 +374,7 @@ class Bench:
             data['auto_dmm'] = self.auto_dmm
             data['wide'] = self.wide.copy()
             data['theme'] = self.theme
+            data['auto_update'] = self.auto_update
             history = self.devices['dmm'].history.copy()
             data['trend'] = [p for p in history if p[0] > since and p[0] > time.time() - 300]
             data['record'] = dict(self.rec.status(), linked_meter=self.linked_meter)
@@ -622,6 +632,54 @@ class Bench:
             raise ValueError(f'部分设置可能已生效，请核对面板或选择应用前备份。{exc}') from exc
         return {'ui':target_ui, 'name':entry['name']}
 
+    def edit_media(self, operation, data):
+        """Desktop-only operations on opaque, previously listed file identities."""
+        kind = data.get('kind')
+        items = data.get('items')
+        if (kind not in MEDIA_FOLDERS or not isinstance(items, list) or not items
+                or any(not isinstance(item, dict) or not isinstance(item.get('id'),str)
+                       or not re.fullmatch('[a-f0-9]{32}', item['id']) for item in items)
+                or len({item['id'] for item in items}) != len(items)):
+            raise ValueError('请选择有效的媒体文件')
+        if operation == 'trash' and data.get('confirmed') is not True:
+            raise ValueError('请确认删除选中的文件')
+        if operation == 'rename' and (len(items) != 1 or not isinstance(data.get('name'),str)
+                                      or not data['name'].strip()):
+            raise ValueError('请选择单个文件并填写新文件名')
+        results, errors = [], []
+        with self.write_lock, self.camera.lock:
+            active = self.active_video()
+            library = self.camera.library if kind == 'photos' else self.camera.videos
+            folder = self.video.folder
+            if kind == 'phone-videos' and active and not folder.samefile(library.folder):
+                active = ''
+            for item in items:
+                key = item['id']
+                name = item.get('name','')
+                try:
+                    if kind == 'videos':
+                        if operation == 'restore':
+                            result = video_library.restore_video(folder, key)
+                        elif operation == 'trash':
+                            result = video_library.trash_video(folder, name, active, key)
+                        else:
+                            result = video_library.rename_video(folder, name, active, key, data['name'])
+                    elif operation == 'restore':
+                        result = library.restore(key)
+                    else:
+                        extra = {'active': active} if kind == 'phone-videos' else {}
+                        if operation == 'trash':
+                            result = library.trash(key, **extra)
+                        else:
+                            result = library.rename(key, data['name'], **extra)
+                    results.append(result)
+                except (OSError, ValueError) as exc:
+                    reason = '文件已变更或不存在，请刷新列表' if isinstance(exc, FileNotFoundError) else str(exc)
+                    errors.append({'name':name,'error':reason or '操作失败，请检查目录权限'})
+        if not results:
+            raise ValueError(errors[0]['error'])
+        return {'items':results, 'errors':errors}
+
     def post(self, path, data):
         self.last_seen = time.monotonic()
         if path == '/api/focus':
@@ -646,6 +704,8 @@ class Bench:
             return self.camera.details()
         if path == '/api/update/check':
             return check_update()
+        if path in ('/api/media/trash', '/api/media/restore', '/api/media/rename'):
+            return self.edit_media(path.rsplit('/', 1)[1], data)
         # Reading a web frame must not hold up scope controls or data logging.
         if path == '/api/screenshot/prepare':
             return self.prepare_screenshot(data)
@@ -653,8 +713,9 @@ class Bench:
             return self.save_paired_screenshots(data)
         if path == '/api/screenshot/folder':
             return self.choose_screenshot_folder(data)
-        if path == '/api/screenshots/folder':
-            folders = self.shot_folders
+        if path in FOLDER_ROUTES:
+            kind = FOLDER_ROUTES[path]
+            folders = self.folders[kind]
             if data.get('action') == 'choose':
                 initial = folders.current
                 if 'folder' in data:
@@ -663,8 +724,18 @@ class Bench:
                 chosen = folders.pick(initial, self.window)
                 return {'folder': str(chosen)}
             if data.get('action') == 'save':
-                return {'folder': str(folders.set_current(data.get('folder')))}
-            raise ValueError('请选择或保存截图目录')
+                target = data.get('folder')
+                if kind == 'videos':
+                    with self.write_lock:
+                        if self.active_video():
+                            raise ValueError('仪器正在录像，请先停止录像再更改保存目录')
+                        saved = self.video.folder = folders.set_current(target)
+                elif kind in ('photos', 'phone-videos'):
+                    saved = self.camera.set_folder(kind, folders, target)
+                else:
+                    saved = folders.set_current(target)
+                return {'folder': str(saved)}
+            raise ValueError('请选择或保存目录')
         with self.write_lock:
             if path == '/api/control':
                 dev = self.devices.get(data.get('device'))
@@ -746,24 +817,28 @@ class Bench:
                 with self.lock:
                     self.rec.stop()
                 self.stop_linked()
-            elif path in ('/api/display/wide', '/api/display/theme'):
-                values, theme = self.wide.copy(), self.theme
+            elif path in ('/api/display/wide', '/api/display/theme', '/api/update/preference'):
+                values, theme, auto_update = self.wide.copy(), self.theme, self.auto_update
                 if path == '/api/display/wide':
                     key, enabled = data.get('device'), data.get('enabled')
                     if key not in ('dmm', 'scope') or type(enabled) is not bool:
                         raise ValueError('无效的宽屏设置')
                     values[key] = enabled
-                else:
+                elif path == '/api/display/theme':
                     theme = data.get('theme')
                     if theme not in THEMES:
                         raise ValueError('无效的界面主题')
+                else:
+                    auto_update = data.get('enabled')
+                    if type(auto_update) is not bool:
+                        raise ValueError('请选择是否自动检查更新')
                 with tempfile.NamedTemporaryFile(dir=self.home, delete=False) as tmp:
-                    tmp.write(json.dumps(dict(values, theme=theme)).encode())
+                    tmp.write(json.dumps(dict(values, theme=theme, auto_update=auto_update)).encode())
                 try:
                     Path(tmp.name).replace(self.display_file)
                 finally:
                     Path(tmp.name).unlink(missing_ok=True)
-                self.wide, self.theme = values, theme
+                self.wide, self.theme, self.auto_update = values, theme, auto_update
             elif path == '/api/devices':
                 hosts = check_addresses(data)
                 auto = data.get('auto_dmm', self.auto_dmm)
@@ -828,7 +903,7 @@ ASSETS = {'/': ('index.html', 'text/html; charset=utf-8'),
           '/style.css': ('style.css', 'text/css; charset=utf-8'),
           '/workbench.css': ('workbench.css', 'text/css; charset=utf-8'),
           '/icon.svg': ('icon.svg', 'image/svg+xml')}
-for script in ('panels', 'zds', 'camera', 'meter-live'):
+for script in ('panels', 'zds', 'camera', 'meter-live', 'organize', 'window'):
     ASSETS['/'+script+'.js'] = (script+'.js', 'text/javascript; charset=utf-8')
     ASSETS['/'+script+'.css'] = (script+'.css', 'text/css; charset=utf-8')
 
@@ -869,7 +944,8 @@ class Handler(BaseHTTPRequestHandler):
         body = None
         if self.command == 'POST':
             length = int(self.headers.get('Content-Length', 0))
-            if not 0 < length <= 4096:
+            limit = 1024 * 1024 if self.path in ('/api/media/trash','/api/media/restore') else 4096
+            if not 0 < length <= limit:
                 raise ValueError('无效请求')
             self.connection.settimeout(5)
             body = self.rfile.read(length)
@@ -894,7 +970,7 @@ class Handler(BaseHTTPRequestHandler):
             asset, mime = ASSETS[path]
             if path == '/':
                 page = (WWW / asset).read_bytes()
-                page = page.replace(b'data-theme="navy"', b'data-theme="' + app.theme.encode('ascii') + b'"', 1)
+                page = page.replace(b'data-theme="light"', b'data-theme="' + app.theme.encode('ascii') + b'"', 1)
                 for part in ('dmm', 'zds'):
                     page = page.replace(('<!--'+part+'-->').encode(), (WWW / (part+'.html')).read_bytes())
                 return self.send_bytes(page, mime)
@@ -903,13 +979,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond({'app': 'BenchView'})
         if path == '/api/version':
             return self.respond(version_info())
-        if path == '/api/screenshots/folder':
-            return self.respond({'folder': str(app.shot_folders.current),
-                                 'default': str(app.shot_folders.default)})
+        if path in FOLDER_ROUTES:
+            folders = app.folders[FOLDER_ROUTES[path]]
+            return self.respond({'folder': str(folders.current), 'default': str(folders.default)})
         if path == '/api/state':
             return self.respond(app.state(float(params.get('since', [0])[0])))
         if path == '/api/camera':
-            return self.respond(app.camera.details())
+            return self.respond(app.camera.details(int(params.get('photos', ['0'])[0]),
+                                                   int(params.get('videos', ['0'])[0])))
         if path == '/api/camera/qr':
             return self.send_bytes(app.camera.qr(params.get('mode', ['live'])[0]), 'image/png')
         if path == '/api/camera/frame':
@@ -980,9 +1057,14 @@ def desktop(app, url):
     import webview
     webview.settings['ALLOW_DOWNLOADS'] = True
     app.desktop_open = True
+    integrated = os.name == 'nt'
     window = app.window = webview.create_window(
         f'BenchView  ·  v{VERSION}', url, width=1440, height=940, min_size=(880, 620),
-        maximized=True, background_color='#0D1117', text_select=True, zoomable=True)
+        frameless=integrated, easy_drag=False, resizable=True, maximized=not integrated,
+        background_color='#DFE5EB', text_select=True, zoomable=True)
+    if integrated:
+        from window_frame import attach
+        attach(window)
 
     def close_service():
         app.quit.set()

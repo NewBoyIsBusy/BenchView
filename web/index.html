@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="navy">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,16 +12,29 @@
 <link rel="stylesheet" href="/meter-live.css">
 <link rel="stylesheet" href="/camera.css">
 <link rel="stylesheet" href="/workbench.css">
+<link rel="stylesheet" href="/window.css">
+<link rel="stylesheet" href="/organize.css">
 <script defer src="/zds.js"></script>
 <script defer src="/app.js"></script>
+<script defer src="/organize.js"></script>
 <script defer src="/media.js"></script>
 <script defer src="/panels.js"></script>
 <script defer src="/meter-live.js"></script>
 <script defer src="/camera.js"></script>
+<script defer src="/window.js"></script>
 </head>
 <body>
 <header><div class="shell head">
-  <div class="brand"><img src="icon.svg" alt="" width="27" height="27">BenchView</div>
+  <div class="brandArea">
+   <button class="brand" id="brandButton" title="关于 BenchView" aria-controls="updatePanel" aria-expanded="false">
+    <img src="icon.svg" alt="" width="27" height="27">BenchView<span id="updateDot" hidden></span>
+   </button>
+   <section id="updatePanel" aria-label="版本信息" hidden>
+    <strong id="versionTitle">BenchView</strong>
+    <span id="versionSummary"></span>
+    <a id="versionLink" target="_blank" rel="noopener noreferrer" hidden>查看发布页<i data-i="external"></i></a>
+   </section>
+  </div>
   <div class="pageLabel"><strong id="pageName">万用表</strong></div>
   <nav aria-label="工作区"><button id="navDMM" class="selected"><i data-i="meter"></i>万用表</button>
   <button id="navScope"><i data-i="wave"></i>示波器</button>
@@ -38,6 +51,10 @@
   </div>
   <span id="net" class="muted" title="示波器和万用表在线数量"><i data-i="wifi"></i><span>正在连接</span></span>
   <button class="icon" id="settings" title="设置 · 仪器连接、主题和数据目录" aria-label="设置"><i data-i="settings"></i></button>
+  <div id="windowButtons" hidden>
+    <button id="windowMin" title="最小化" aria-label="最小化"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6.5h10"/></svg></button>
+    <button id="windowMax" title="最大化" aria-label="最大化"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 1.5h9v9h-9z"/></svg></button>
+  </div>
   <button class="icon" id="exit" title="退出上位机" aria-label="退出上位机"><i data-i="power"></i></button>
 </div></header>
 <div id="serviceNotice" hidden>与本机服务的连接已断开，数据已暂停刷新。请重新启动 BenchView。</div>
@@ -83,7 +100,8 @@
    <span class="sub" id="cameraCount"></span>
    <div class="grow"></div>
    <button id="cameraBackLive" class="accent" hidden><i data-i="video"></i>回到取景</button>
-   <button id="cameraOpen"><i data-i="folder"></i>照片目录</button>
+   <button id="setPhotoFolder" data-folder-settings="photos"><i data-i="folder"></i>设置照片目录</button>
+   <button id="cameraOpen" aria-label="打开照片目录">打开目录</button>
    <button class="icon" id="cameraExpand" disabled title="全屏查看" aria-label="全屏查看"><i data-i="expand"></i></button>
   </div>
   <div id="cameraStage">
@@ -99,7 +117,9 @@
    <strong id="cameraName"></strong>
    <span id="cameraResolution"></span>
    <time id="cameraTime"></time>
+   <div id="photoActions" class="itemTools"></div>
   </div>
+  <div class="organize" id="organize-photos" hidden></div>
   <div id="cameraStrip" aria-label="最近收到的照片" hidden></div>
  </article>
  <aside class="panel" id="cameraPairing">
@@ -160,9 +180,11 @@
    <div class="heading"><i data-i="video"></i><h2>手机录像</h2></div>
    <span id="cameraVideoCount" class="sub"></span>
    <div class="grow"></div>
-   <button id="cameraVideoOpen"><i data-i="folder"></i>手机录像目录</button>
+   <button id="setPhoneVideoFolder" data-folder-settings="phone-videos"><i data-i="folder"></i>设置手机录像目录</button>
+   <button id="cameraVideoOpen" aria-label="打开手机录像目录">打开目录</button>
   </div>
-  <div id="cameraVideoList" aria-label="最近收到的手机录像"></div>
+  <div class="organize" id="organize-phone-videos" hidden></div>
+  <div id="cameraVideoList" aria-label="手机录像"></div>
   <p class="sub">在手机上点「拍视频」或「选择视频」，确认后上传原文件并保留原声。支持 MP4、MOV、M4V 和 3GP，单个文件最大 2 GiB。</p>
  </article>
  <dialog id="cameraVideoDialog" aria-labelledby="cameraVideoTitle">
@@ -279,14 +301,26 @@
 </section>
 </div>
 <section id="files" class="panel" hidden>
- <div class="panelhead"><div class="heading"><i data-i="video"></i><h2>本地录像</h2></div><div class="grow"></div><button id="videoFolder"><i data-i="folder"></i>录像目录</button><button id="refresh"><i data-i="refresh"></i>刷新</button></div>
+ <div class="panelhead"><div class="heading"><i data-i="video"></i><h2>仪器录像</h2></div><div class="grow"></div><button id="setVideoFolder" data-folder-settings="videos"><i data-i="folder"></i>设置仪器录像目录</button><button id="videoFolder" aria-label="打开仪器录像目录">打开目录</button><button id="refresh"><i data-i="refresh"></i>刷新</button></div>
+ <div class="organize" id="organize-videos" hidden></div>
  <div id="videoList"></div>
  <div class="panelhead"><div class="heading"><i data-i="disk"></i><h2>测量记录</h2></div><div class="grow"></div><button data-shot-settings>设置截图目录</button><button id="fileShots"><i data-i="folder"></i>打开目录</button></div>
  <div id="fileList"></div>
- <p class="muted fileHint">MP4 保存在「录像」目录，CSV 保存在 records 目录。录制结束后可在此播放，旧记录的截图仍可打包导出。</p>
+ <p class="muted fileHint">此页列出当前仪器录像目录中的 MP4。CSV 保存在 records 目录，旧记录的截图仍可打包导出。</p>
 </section>
 <footer><span id="addresses"><span id="footDmm"></span><span id="footScope"></span></span><span class="grow"></span><span id="clock"></span></footer>
 </main>
+<dialog id="manageDialog" aria-labelledby="manageTitle">
+ <div class="panelhead"><div class="heading"><i id="manageIcon"></i><h2 id="manageTitle"></h2></div>
+  <div class="grow"></div><button id="manageClose" class="icon" aria-label="关闭"><i data-i="close"></i></button></div>
+ <form class="dialogbody" id="manageForm">
+  <ol id="manageNames"></ol>
+  <div id="renameBox"><label for="renameFile">新文件名</label><div class="filename"><input id="renameFile" maxlength="128" autocomplete="off" spellcheck="false"><span id="renameExt"></span></div></div>
+  <p id="manageHint"></p>
+  <div id="manageError" role="alert" hidden></div>
+  <div class="mediaActions"><div class="grow"></div><button type="button" id="manageCancel" autofocus>取消</button><button type="submit" id="manageConfirm"></button></div>
+ </form>
+</dialog>
 <dialog id="themeDialog" aria-labelledby="themeTitle">
  <div class="panelhead"><h2 id="themeTitle">界面主题</h2><div class="grow"></div><button id="themeClose" class="icon" aria-label="关闭"><i data-i="close"></i></button></div>
  <div class="dialogbody">
@@ -316,7 +350,12 @@
     <label class="check"><input type="checkbox" id="autoDmm">启动时自动远控并连续测量</label>
     <div>沿用当前档位和量程。若触发任务正在运行，只读取缓存。此选项在下次启动或更换万用表地址时生效。</div>
    </fieldset>
-   <div id="settingsShots"><span id="currentShots"></span><button data-shot-settings><i data-i="folder"></i>设置截图目录</button></div>
+   <div id="settingsShots" role="group" aria-label="设置保存目录">
+    <button data-shot-settings aria-label="设置截图目录"><i data-i="folder"></i>设置截图目录<span id="currentShots"></span></button>
+    <button data-folder-settings="photos" aria-label="设置照片目录"><i data-i="folder"></i>设置照片目录<span id="currentPhotos"></span></button>
+    <button data-folder-settings="phone-videos" aria-label="设置手机录像目录"><i data-i="folder"></i>设置手机录像目录<span id="currentPhoneVideos"></span></button>
+    <button data-folder-settings="videos" aria-label="设置仪器录像目录"><i data-i="folder"></i>设置仪器录像目录<span id="currentVideos"></span></button>
+   </div>
    <div class="preferences">
     <button id="themeButton" aria-haspopup="dialog"><i data-i="theme"></i>界面主题<span id="themeName"></span></button>
     <button id="openData"><i data-i="disk"></i>打开数据目录</button>
@@ -326,6 +365,7 @@
     <button id="checkUpdate" title="连接 GitHub 检查正式版本"><i data-i="refresh"></i><span>检查更新</span></button>
     <a id="releaseLink" target="_blank" rel="noopener noreferrer" hidden>查看发布页<i data-i="external"></i></a>
    </div>
+   <label class="check" for="autoUpdate"><input type="checkbox" id="autoUpdate">自动检查更新，仅用红点提醒</label>
    <div id="updateResult" role="status" hidden></div>
   </div>
   <div id="loginBox" hidden><a class="btn" id="openDMM" target="_blank" rel="noreferrer">打开万用表网页<i data-i="external"></i></a></div>
@@ -347,7 +387,7 @@
  <form id="folderForm">
   <div class="panelhead"><div class="heading"><i data-i="folder"></i><h2 id="folderTitle">截图保存目录</h2></div><div class="grow"></div><button type="button" class="icon" id="folderClose" aria-label="关闭"><i data-i="close"></i></button></div>
   <div class="dialogbody">
-   <p>示波器、万用表和双机 Ctrl+S 共用此目录。保存后下次启动仍然生效。</p>
+   <p id="folderHelp">示波器、万用表和双机 Ctrl+S 共用此目录。保存后下次启动仍然生效。</p>
    <label for="folderInput">选择文件夹或粘贴已有的本机路径</label>
    <div class="folderEntry"><input type="text" id="folderInput" autocomplete="off" spellcheck="false" required maxlength="1024"><button type="button" id="folderBrowse" class="accent"><i data-i="folder"></i><span>选择文件夹</span></button></div>
    <div id="folderError" role="alert" hidden></div>
@@ -366,6 +406,10 @@
    <div id="shotFolderField" hidden>
     <div class="shotLocation"><span>保存目录</span><div class="grow"></div><button type="button" id="shotFolderDefault">恢复默认目录</button><button type="button" id="shotFolderChoose"><i data-i="folder"></i><span id="shotFolderLabel">选择文件夹</span></button></div>
     <input type="text" id="shotFolderPath" aria-label="截图保存目录" placeholder="选择文件夹或粘贴本机路径" maxlength="1024" autocomplete="off" spellcheck="false">
+   </div>
+   <div id="recordingLocation" hidden>
+    <span id="recordingPath"></span>
+    <button type="button" data-folder-settings="videos" id="setRecordingFolder"><i data-i="folder"></i>设置仪器录像目录</button>
    </div>
    <div id="mediaHint"></div><div id="mediaError" role="alert" hidden></div>
    <div class="mediaActions"><button type="button" id="mediaDefault">使用默认名</button><div class="grow"></div><button type="button" id="mediaCancel">取消</button><button type="submit" id="mediaConfirm" class="primary">保存截图</button></div>

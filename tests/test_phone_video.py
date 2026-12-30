@@ -95,6 +95,10 @@ class PhoneVideoTests(unittest.TestCase):
         recent = self.videos.list()
         self.assertEqual(len(recent), 12)
         self.assertEqual(recent[0]['name'], '14.mp4')
+        self.assertEqual([f['name'] for f in self.videos.list(12)], ['2.mp4', '1.mp4', '0.mp4'])
+        self.assertEqual(self.videos.list(15), [])
+        with self.assertRaises(ValueError):
+            self.videos.list(-1)
         with patch.object(Path, 'iterdir', side_effect=AssertionError):
             self.assertEqual(self.videos.summary(), (15, recent[0]['id']))
         (self.folder / recent[0]['name']).write_bytes(b'bad')
@@ -122,6 +126,44 @@ class PhoneVideoTests(unittest.TestCase):
                 handler.send_header.assert_any_call('Content-Type', mime)
                 handler.send_header.assert_any_call('Content-Length', str(len(part)))
                 self.assertEqual(handler.wfile.getvalue(), part)
+
+    def test_rename_trash_restore_updates_inventory_and_retry_id(self):
+        payload = movie(b'qt  ')
+        item = self.save(payload, '台架')
+        with self.assertRaises(ValueError):
+            self.videos.trash(item['id'], active='台架.MOV')
+        with self.assertRaises(ValueError):
+            self.videos.rename(item['id'], '新文件', active='台架.mov')
+        for name in ('../escape', 'AUX', None, '', 'a:b'):
+            with self.assertRaises(ValueError):
+                self.videos.rename(item['id'], name)
+        renamed = self.videos.rename(item['id'], '调试')
+        self.assertEqual(renamed['name'], '调试.mov')
+        self.assertNotEqual(item['id'], renamed['id'])
+        self.assertEqual(self.videos.summary(), (1, renamed['id']))
+        self.assertEqual(self.save(payload)['name'], renamed['name'])
+        with self.assertRaises(FileNotFoundError):
+            self.videos.trash(item['id'])
+        trashed = self.videos.trash(renamed['id'])
+        self.assertEqual(self.videos.summary(), (0, ''))
+        self.assertFalse(self.videos.list())
+        moved = self.folder / '已删除' / trashed['id'] / renamed['name']
+        self.assertEqual(moved.read_bytes(), payload)
+        self.assertEqual(self.videos.restore(trashed['id']), {'name': '调试.mov'})
+        self.assertEqual(self.save(payload), self.videos.list()[0])
+        self.assertEqual(self.videos.summary()[0], 1)
+        with self.assertRaises(ValueError):
+            self.videos.restore(trashed['id'])
+
+    def test_restore_never_overwrites_new_upload(self):
+        item = self.save(movie(), '台架')
+        token = self.videos.trash(item['id'])['id']
+        another = self.save(movie(data=b'new'), '台架')
+        with self.assertRaises(ValueError):
+            self.videos.restore(token)
+        self.assertEqual(self.videos.list(), [another])
+        self.assertEqual((self.folder / '台架.mp4').read_bytes(), movie(data=b'new'))
+        self.assertEqual((self.folder / '已删除' / token / '台架.mp4').read_bytes(), movie())
 
     @unittest.skipUnless(shutil.which('ffmpeg'), 'requires FFmpeg for sample generation only')
     def test_real_mp4_and_quicktime(self):

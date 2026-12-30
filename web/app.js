@@ -2,6 +2,7 @@
 const $ = id => document.getElementById(id);
 const all = s => Array.from(document.querySelectorAll(s));
 const paths = {
+  edit:'M4 16L16 4l4 4L8 20H4zM13 7l4 4M13 20h7',
   theme:'M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1-3.75c-1-.7-.6-2.4.8-2.4H18a3 3 0 0 0 3-3A9 9 0 0 0 12 3z M6.7 11h.4m2.2-4h.4m4.6 0h.4m2.2 4h.4',
   tick:'M4 12l5 5L20 6',
   scopeOutline:'M2 5h20v14H2z M16 5v14 M4 12h3l2-4 2 8 2-4h1 M19 8v.1M19 12v.1M19 16v.1',
@@ -85,7 +86,7 @@ function ask(title,msg,label='确认',box='',danger=false) {
   });
 }
 async function api(path,body) {
-  const timeout=path.startsWith('presets/')?90000:path==='screenshot/pair'?30000:path==='screenshot/prepare'?19000:body?12500:4500;
+  const timeout=path.startsWith('media/')?300000:path.startsWith('presets/')?90000:path==='screenshot/pair'?30000:path==='screenshot/prepare'?19000:body?12500:4500;
   const res=await fetch('/api/'+path,{cache:'no-store',signal:AbortSignal.timeout(timeout),
     ...(body?{method:'POST',headers:{'Content-Type':'application/json','X-BenchView':'1'},body:JSON.stringify(body)}:{})});
   const data=await res.json();
@@ -218,6 +219,7 @@ function renderRecord(r) {
   show('warning',!!msg);text('warning',msg);
 }
 function render(s){
+  updateSchedule(s.auto_update);
   if(!$('themeDialog').open&&s.theme&&document.documentElement.dataset.theme!==s.theme)
     document.documentElement.dataset.theme=s.theme;
   const o=s.scope,d=s.dmm, online=o.online&&!failed, n=failed?0:Number(d.online)+Number(o.online);
@@ -401,21 +403,75 @@ function displayVersion(info){
   text('appVersion','BenchView v'+info.version);
   $('releaseLink').href=info.url;
   show('releaseLink',true);
+  text('versionTitle','BenchView v'+info.version);
+  $('versionLink').href=info.url;
+  show('versionLink',true);
 }
-$('checkUpdate').onclick=async()=>{
+let scheduleEnabled,updateTimer,checking=false,latest='';
+function showVersionPanel(open){
+  show('updatePanel',open);
+  $('brandButton').setAttribute('aria-expanded',String(open));
+}
+function updateBadge(){
+  const label=latest?'有新版本 '+latest+'，点击查看':'关于 BenchView';
+  $('brandButton').title=label;
+  $('brandButton').setAttribute('aria-label',latest?'BenchView，'+label:label);
+  show('updateDot',!!latest);
+  text('versionSummary',latest?'发现新版本 '+latest+'。可按需下载，当前版本仍可继续使用。':
+    '可在右上角的设置中检查更新。');
+}
+$('brandButton').onclick=()=>{
+  const open=$('updatePanel').hidden;
+  showVersionPanel(open);
+  if(open)api('version').then(displayVersion).catch(()=>{});
+};
+document.addEventListener('click',e=>{
+  if(!e.target.closest('.brandArea'))showVersionPanel(false);
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!$('updatePanel').hidden){showVersionPanel(false);$('brandButton').focus()}
+});
+function updateSchedule(enabled){
+  if(enabled===scheduleEnabled)return;
+  scheduleEnabled=enabled;
+  clearTimeout(updateTimer);
+  if(enabled)updateTimer=setTimeout(()=>checkRelease(false),2000);
+  else latest='';
+  updateBadge();
+}
+async function checkRelease(manual){
+  if(ended||checking||(!manual&&!scheduleEnabled))return;
+  checking=true;
+  clearTimeout(updateTimer);
   const button=$('checkUpdate'),result=$('updateResult');
   button.disabled=true;
-  show('updateResult',true);result.dataset.status='';
-  result.textContent='正在检查 GitHub 正式版本…';
+  if(manual){
+    show('updateResult',true);result.dataset.status='';
+    result.textContent='正在检查 GitHub 正式版本…';
+  }
+  let retry=false;
   try{
     const info=await api('update/check',{});
-    if(ended)return;
+    if(ended||(!manual&&!scheduleEnabled))return;
     displayVersion(info);
-    result.dataset.status=info.status;result.textContent=info.message;
+    retry=info.status==='error';
+    if(!retry){
+      latest=info.status==='available'?info.latest:'';
+      updateBadge();
+    }
+    if(manual||!retry){
+      result.dataset.status=info.status;result.textContent=info.message;
+      show('updateResult',manual||!!latest);
+    }
   }catch{
-    result.dataset.status='error';result.textContent='检查更新失败，请稍后重试。';
-  }finally{button.disabled=false}
-};
+    retry=true;
+    if(manual){result.dataset.status='error';result.textContent='检查更新失败，请稍后重试。'}
+  }finally{
+    button.disabled=false;checking=false;
+    if(scheduleEnabled&&!ended)updateTimer=setTimeout(()=>checkRelease(false),(retry?1:6)*3600000);
+  }
+}
+$('checkUpdate').onclick=()=>checkRelease(true);
 {
   const picker=$('themeDialog'),root=document.documentElement;
   let initial,saving=false;
@@ -460,6 +516,7 @@ $('settings').onclick=()=>action(async()=>{
   text('themeName',document.querySelector('[data-palette="'+document.documentElement.dataset.theme+'"]').textContent.trim());
   $('scopeIP').value=s.host;$('dmmIP').value=d.host;
   $('autoDmm').checked=state.auto_dmm;
+  $('autoUpdate').checked=state.auto_update;
   text('scopeDetail',s.online?'已连接'+(s.firmware?' · 固件 '+s.firmware:'')+' · SCPI 5025':s.error);
   text('meterDetail',!d.online?d.error:d.remote?'远控中'+(d.firmware?' · 固件 '+d.firmware:'')+' · '+(d.language||'TCP')+' 5025'+
     (d.buffer_capacity!=null?'\n缓冲区 '+d.buffer_count+' / '+d.buffer_capacity:''):
@@ -467,6 +524,8 @@ $('settings').onclick=()=>action(async()=>{
   if(await ask('设置','填写仪器的局域网地址，未使用的仪器可留空。','保存设置','settingsBox')){
     const scope=$('scopeIP').value.trim(), dmm=$('dmmIP').value.trim();
     const auto_dmm=$('autoDmm').checked;
+    if($('autoUpdate').checked!==state.auto_update)
+      await post('update/preference',{enabled:$('autoUpdate').checked});
     if(s.host===scope&&d.host===dmm&&auto_dmm===state.auto_dmm)return;
     await post('devices',{scope,dmm,auto_dmm});
     if(d.host!==dmm)historyData=[];

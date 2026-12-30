@@ -232,12 +232,33 @@ class _Session:
 
 
 class PhoneCamera:
-    def __init__(self, home, www, *, ports=(17606, 17607), tls_dir=None):
+    def __init__(self, home, www, *, ports=(17606, 17607), tls_dir=None, photos=None, videos=None):
         self.www, self.ports, self.tls_dir = www, ports, tls_dir
-        self.library = PhotoLibrary(home / "照片")
-        self.videos = PhoneVideos(home / "手机录像")
+        self.library = PhotoLibrary(photos or home / "照片")
+        self.videos = PhoneVideos(videos or home / "手机录像")
         self.session = None
         self.lock = threading.Lock()
+
+    def set_folder(self, kind, folders, path):
+        attr, factory = ('library', PhotoLibrary) if kind == 'photos' else ('videos', PhoneVideos)
+        target = folders.from_text(path)
+        with self.lock:
+            session = self.session
+            if session and not session.upload.acquire(blocking=False):
+                raise ValueError('手机正在上传文件，请传输完成后再更改保存目录')
+            try:
+                if target != getattr(self, attr).folder:
+                    library = factory(target)
+                    folders.set_current(str(target))
+                    setattr(self, attr, library)
+                    if session:
+                        setattr(session, attr, library)
+                else:
+                    folders.set_current(str(target))
+            finally:
+                if session:
+                    session.upload.release()
+        return target
 
     def start(self, host):
         with self.lock:
@@ -268,9 +289,17 @@ class PhoneCamera:
                     video_count=video_count, latest_video=latest_video,
                     frame=session.current()[0] if session else 0)
 
-    def details(self):
-        photos = self.library.list()
-        videos = self.videos.list()
+    def details(self, photo_offset=0, video_offset=0):
+        if min(photo_offset, video_offset) < 0:
+            raise ValueError('页码无效')
+        photos = self.library.list(photo_offset)
+        videos = self.videos.list(video_offset)
+        if photo_offset and not photos:
+            photos = self.library.list()
+            photo_offset = 0
+        if video_offset and not videos:
+            videos = self.videos.list()
+            video_offset = 0
         hosts = list(lan_addresses())
         with self.lock:
             session = self.session
@@ -278,7 +307,7 @@ class PhoneCamera:
             return dict(self.summary(), hosts=hosts, host=session.host if session else next(iter(hosts), ""),
                         url=urls.get("live", ""), basic_url=urls.get("basic", ""), cert_url=urls.get("cert", ""),
                         fingerprint=session.fingerprint if session else "", expires=session.expires if session else "",
-                        photos=photos, videos=videos)
+                        photos=photos, videos=videos, photo_offset=photo_offset, video_offset=video_offset)
 
     def image(self):
         session = self.session

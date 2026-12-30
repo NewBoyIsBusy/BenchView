@@ -64,11 +64,11 @@ def _local_folder(path: Path, *, create=False) -> Path:
         raise ValueError('请选择本机磁盘中的文件夹')
     for part in (*reversed(path.parents), path):
         if part.is_symlink() or part.is_junction():
-            raise ValueError('截图目录不能是链接或重定向目录')
+            raise ValueError('保存目录不能是链接或重定向目录')
     if create:
         path.mkdir(exist_ok=True)
     if not path.is_dir():
-        raise ValueError('截图目录已不可用，请重新选择或恢复默认目录')
+        raise ValueError('保存目录已不可用，请重新选择或恢复默认目录')
     return path
 
 
@@ -103,7 +103,7 @@ $dialog = [Windows.Forms.FolderBrowserDialog]::new()
 $owner = [Windows.Forms.Form]::new()
 try {
     $owner.TopMost = $true
-    $dialog.Description = '选择 BenchView 截图保存目录'
+    $dialog.Description = '选择 BenchView 保存目录'
     $dialog.SelectedPath = $env:BENCHVIEW_SHOT_DIR
     if ($dialog.ShowDialog($owner) -eq [Windows.Forms.DialogResult]::OK) {
         [Console]::Write($dialog.SelectedPath)
@@ -127,12 +127,12 @@ try {
     return result.stdout.decode('utf-8-sig').strip()
 
 
-class ScreenshotFolders:
-    """Shared preference for individual and paired screenshots."""
+class FolderPreference:
+    """One remembered local directory, selected by a desktop user."""
 
-    def __init__(self, home: Path):
-        self.default = home / '截图'
-        self.config = home / 'screenshot-folder.json'
+    def __init__(self, home: Path, default_name: str, filename: str):
+        self.default = home / default_name
+        self.config = home / filename
         self.current = self.default
         self._picker = threading.Lock()
         self._config_lock = threading.Lock()
@@ -140,7 +140,7 @@ class ScreenshotFolders:
             if not self.config.is_symlink() and self.config.stat().st_size <= 8192:
                 saved = json.loads(self.config.read_text('utf-8'))['folder']
                 if isinstance(saved, str) and saved:
-                    self.current = Path(saved)
+                    self.current = _local_folder(Path(saved))
         except (OSError, ValueError, KeyError, TypeError):
             pass
 
@@ -197,3 +197,10 @@ class ScreenshotFolders:
         finally:
             tmp.unlink(missing_ok=True)
         self.current = folder
+
+
+class ScreenshotFolders(FolderPreference):
+    """Shared preference for individual and paired screenshots."""
+
+    def __init__(self, home: Path):
+        super().__init__(home, '截图', 'screenshot-folder.json')

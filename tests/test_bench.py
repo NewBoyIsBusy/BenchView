@@ -137,9 +137,26 @@ class BenchHTTPTests(unittest.TestCase):
         return self.request("/api/control", dict(device=key, action=action, value=value,
                                                 host=self.app.devices[key].host), code)
 
+    def test_optional_background_update_setting_is_independent_and_local(self):
+        self.assertTrue(self.request('/api/state')['auto_update'])
+        path = '/api/update/preference'
+        with patch('bench.check_update') as network:
+            self.request(path, dict(enabled='false'), 400)
+            self.assertFalse(self.request(path, dict(enabled=False))['auto_update'])
+            self.request('/api/display/theme', dict(theme='hybrid'))
+            self.request('/api/display/wide', dict(device='scope', enabled=True))
+            other = bench.Bench(self.app.home, (self.scope.connect, self.dmm.connect), auto=False)
+            self.addCleanup(other.close)
+            self.assertFalse(other.state()['auto_update'])
+            self.assertEqual(other.theme, 'hybrid')
+            self.assertTrue(other.wide['scope'])
+            self.assertTrue(self.request(path, dict(enabled=True))['auto_update'])
+            network.assert_not_called()
+        self.assertFalse(self.scope.commands or self.dmm.commands)
+
     def test_theme_and_wide_settings_survive_each_other(self):
         route = '/api/display/theme'
-        self.assertEqual(self.request('/api/state')['theme'], 'navy')
+        self.assertEqual(self.request('/api/state')['theme'], 'light')
         for theme in bench.THEMES:
             self.assertEqual(self.request(route, dict(theme=theme))['theme'], theme)
             self.assertIn(f'data-theme="{theme}"'.encode(), self.request('/'))

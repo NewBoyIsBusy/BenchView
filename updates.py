@@ -5,7 +5,7 @@ import json
 import re
 
 
-VERSION = '1.0.1'
+VERSION = '1.0.2'
 REPOSITORY = 'NewBoyIsBusy/BenchView'
 _MAX_RESPONSE = 1_048_576
 

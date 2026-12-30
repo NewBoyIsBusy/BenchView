@@ -56,7 +56,11 @@ jobs:
           }
           python -m unittest discover -s tests -q
           if ($LASTEXITCODE) {throw 'Tests failed'}
-          ./build.ps1
+          $zip = Join-Path $env:RUNNER_TEMP 'nsis-3.13.zip'
+          curl.exe -fsSL --retry 3 --proto-redir '=https' -o $zip 'https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip'
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $zip).Hash -ne 'BA63DFFC4410EE89193E1CB5A41989991BD77C61068DA17E3156D136B7B0B3D8') {throw 'NSIS archive verification failed'}
+          Expand-Archive -LiteralPath $zip -DestinationPath $env:RUNNER_TEMP
+          ./build.ps1 -Installer -MakeNSIS (Join-Path $env:RUNNER_TEMP 'nsis-3.13/Bin/makensis.exe')
       - name: Publish a new GitHub Release
         if: steps.version.outputs.tag
         env:
@@ -64,4 +68,5 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           Copy-Item -LiteralPath '使用说明.md' -Destination 'dist/BenchView-guide-zh.md'
-          gh release create $env:TAG dist/BenchView.exe dist/BenchView.exe.sha256 'dist/BenchView-guide-zh.md#中文使用说明' LICENSE --target $env:GITHUB_SHA --title "BenchView $env:TAG" --generate-notes
+          $setup = "dist/BenchView-Setup-$($env:TAG.Substring(1)).exe"
+          gh release create $env:TAG $setup "$setup.sha256" dist/BenchView.exe dist/BenchView.exe.sha256 'dist/BenchView-guide-zh.md#中文使用说明' LICENSE --target $env:GITHUB_SHA --title "BenchView $env:TAG" --generate-notes

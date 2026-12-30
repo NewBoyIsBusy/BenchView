@@ -1,7 +1,9 @@
 param(
     [string]$Python = "python",
     [string]$Output = (Join-Path $PSScriptRoot "dist"),
-    [string]$Work = (Join-Path $PSScriptRoot "build")
+    [string]$Work = (Join-Path $PSScriptRoot "build"),
+    [switch]$Installer,
+    [string]$MakeNSIS = 'makensis.exe'
 )
 $ErrorActionPreference = "Stop"
 Push-Location -LiteralPath $PSScriptRoot
@@ -17,6 +19,11 @@ try {
     $sum = (Get-FileHash -Algorithm SHA256 -LiteralPath $program).Hash.ToLowerInvariant()
     Set-Content -LiteralPath "$program.sha256" -Value "$sum  BenchView.exe" -Encoding ascii
     Get-Item -LiteralPath $program
+    if ($Installer) {
+        $version = & $Python -c 'from updates import VERSION; print(VERSION)'
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot read the version.' }
+        & ./installer/build.ps1 -Version $version -Output $Output -MakeNSIS $MakeNSIS
+    }
 } finally {
     Pop-Location
 }

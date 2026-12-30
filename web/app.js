@@ -2,6 +2,10 @@
 const $ = id => document.getElementById(id);
 const all = s => Array.from(document.querySelectorAll(s));
 const paths = {
+  theme:'M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1-3.75c-1-.7-.6-2.4.8-2.4H18a3 3 0 0 0 3-3A9 9 0 0 0 12 3z M6.7 11h.4m2.2-4h.4m4.6 0h.4m2.2 4h.4',
+  tick:'M4 12l5 5L20 6',
+  scopeOutline:'M2 5h20v14H2z M16 5v14 M4 12h3l2-4 2 8 2-4h1 M19 8v.1M19 12v.1M19 16v.1',
+  meterOutline:'M2 5h20v14H2z M5 8h10v5H5z M5 16h1m3 0h1m3 0h1M18.5 9v.1M18.5 14v.1',
   phone:'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2M10 5h4M11 19h2',
   qr:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h3v3h4M21 14v.1M14 19v2h3M21 21v-.1',
   video:'M3 5h12v14H3z M15 10l6-4v12l-6-4z',
@@ -115,7 +119,7 @@ function renderScreen(s){
   $('capture').disabled=!ok;
   if (!ok){
     lastFrame=0; show('screen',false);show('noScreen',true);
-    $('noScreen').lastElementChild.textContent=failed?'本机服务已断开':s.scope.online?'等待示波器画面…':s.scope.error;
+    text('scopeScreenMessage',failed?'本机服务已断开':s.scope.online?'等待示波器画面…':s.scope.host?s.scope.error||'正在连接示波器…':'请先设置示波器 IP 地址');
     return;
   }
   if (gettingFrame||lastFrame===s.screen) return;
@@ -214,6 +218,8 @@ function renderRecord(r) {
   show('warning',!!msg);text('warning',msg);
 }
 function render(s){
+  if(!$('themeDialog').open&&s.theme&&document.documentElement.dataset.theme!==s.theme)
+    document.documentElement.dataset.theme=s.theme;
   const o=s.scope,d=s.dmm, online=o.online&&!failed, n=failed?0:Number(d.online)+Number(o.online);
   $('net').lastElementChild.textContent=n+' / 2 在线';
   $('net').classList.toggle('ok',n===2);
@@ -232,8 +238,19 @@ function render(s){
   options('base',online?ts:[['','—']],online?o.timebase:'');
   $('base').disabled=!online||busy;
   text('sampleRate',online?'采样率 '+fmt(o.sample_rate,'Sa/s'):'等待示波器连接');
-  text('addresses','示波器 '+o.host+'   ·   万用表 '+d.host);
-  text('clock','本机时间  '+stamp(s.now,true));
+  for(const [id,device,label] of [['footScope',o,'示波器'],['footDmm',d,'万用表']]){
+    const ok=!failed&&device.online;
+    text(id,label+'  '+(device.host||'未配置'));
+    $(id).classList.toggle('connected',ok);
+    $(id).title=ok?'已连接':device.error||'未连接';
+  }
+  for(const id of ['noScreen','meterScreenEmpty']){
+    const device=id==='noScreen'?o:d;
+    const button=$(id).querySelector('[data-connect]');
+    button.hidden=failed||!!device.online;
+    button.disabled=busy;
+  }
+  text('clock',stamp(s.now,true));
   renderRecord(s.record);renderDmm(d);renderChannels(o);
   renderScreen(s);draw();window.frontRefresh?.();window.cameraRefresh?.(s.camera);
 }
@@ -276,10 +293,11 @@ function draw(){
   const left=points.length?79:1,top=10,bottom=h-20,right=w-5;
   const x=t=>left+(t-start)/period*(right-left);
   const y=v=>bottom-(v-lo)/(hi-lo)*(bottom-top);
-  g.font='11px Consolas,monospace';g.fillStyle='#8394a9';g.lineWidth=1;
+  const palette=getComputedStyle(cv);
+  g.font='11px Consolas,monospace';g.fillStyle=palette.getPropertyValue('--dim');g.lineWidth=1;
   for(let i=0;i<=4;i++){
     const px=left+(right-left)*i/4,py=top+(bottom-top)*i/4;
-    g.strokeStyle='#263240';g.beginPath();g.moveTo(left,py+.5);g.lineTo(right,py+.5);
+    g.strokeStyle=palette.getPropertyValue('--line');g.beginPath();g.moveTo(left,py+.5);g.lineTo(right,py+.5);
     g.moveTo(px+.5,top);g.lineTo(px+.5,bottom);g.stroke();
     if(points.length&&i%2===0){
       g.textAlign='right';g.fillText(fmt(hi-(hi-lo)*i/4,u,5),left-8,py+3,left-9);
@@ -290,13 +308,13 @@ function draw(){
     }
   }
   if(!points.length) return;
-  g.strokeStyle='#56dfbc';g.lineWidth=1.65;g.lineJoin='round';
+  g.strokeStyle=palette.getPropertyValue('--signal');g.lineWidth=1.65;g.lineJoin='round';
   g.beginPath();let prev=-Infinity;
   for(const [t,v] of points) {
     if(t-prev>2)g.moveTo(x(t),y(v));else g.lineTo(x(t),y(v));
     prev=t;
   }
-  g.stroke();g.fillStyle='#61e9c8';
+  g.stroke();g.fillStyle=g.strokeStyle;
   points.forEach(([t,v],i)=>{
     if(i===points.length-1||!i||t-points[i-1][0]>2){
       g.beginPath();g.arc(x(t),y(v),i===points.length-1?3.2:2,0,2*Math.PI);g.fill();
@@ -398,16 +416,55 @@ $('checkUpdate').onclick=async()=>{
     result.dataset.status='error';result.textContent='检查更新失败，请稍后重试。';
   }finally{button.disabled=false}
 };
+{
+  const picker=$('themeDialog'),root=document.documentElement;
+  let initial,saving=false;
+  function preview(name){
+    root.dataset.theme=name;
+    for(const opt of all('[data-palette]'))opt.setAttribute('aria-pressed',String(opt.dataset.palette===name));
+    text('themeName',picker.querySelector('[aria-pressed=true]').textContent.trim());
+    draw();
+  }
+  $('themeButton').onclick=()=>{
+    initial=root.dataset.theme;
+    show('themeError',false);preview(initial);picker.showModal();
+    picker.querySelector('[aria-pressed=true]').focus();
+  };
+  for(const opt of all('[data-palette]'))opt.onclick=()=>preview(opt.dataset.palette);
+  picker.oncancel=e=>{if(saving)e.preventDefault();else preview(state?.theme||initial)};
+  $('themeCancel').onclick=$('themeClose').onclick=()=>{
+    preview(state?.theme||initial);
+    picker.close();
+  };
+  $('themeSave').onclick=async()=>{
+    saving=true;
+    for(const btn of picker.querySelectorAll('button'))btn.disabled=true;
+    try{
+      await post('display/theme',{theme:root.dataset.theme});
+      picker.close();
+    }catch(e){text('themeError',e.message);show('themeError',true)}
+    finally{
+      saving=false;
+      for(const btn of picker.querySelectorAll('button'))btn.disabled=false;
+    }
+  };
+}
+for(const button of all('[data-connect]'))button.onclick=()=>$('settings').click();
+$('openData').onclick=$('openDataRail').onclick=async()=>{
+  try{await api('data/open',{})}catch(e){toast(e.message,true)}
+};
 $('settings').onclick=()=>action(async()=>{
   // Opening settings reads only the installed version from the local service.
   api('version').then(displayVersion).catch(()=>text('appVersion','版本暂不可用'));
   const s=state.scope,d=state.dmm;
+  text('themeName',document.querySelector('[data-palette="'+document.documentElement.dataset.theme+'"]').textContent.trim());
   $('scopeIP').value=s.host;$('dmmIP').value=d.host;
   $('autoDmm').checked=state.auto_dmm;
-  text('scopeDetail',s.online?'已连接 · 固件 '+s.firmware+' · SCPI 5025':s.error);
-  text('meterDetail',!d.online?d.error:d.remote?'远控中 · 固件 '+d.firmware+' · '+d.language+' 5025\n缓冲区 '+d.buffer_count+' / '+d.buffer_capacity:
+  text('scopeDetail',s.online?'已连接'+(s.firmware?' · 固件 '+s.firmware:'')+' · SCPI 5025':s.error);
+  text('meterDetail',!d.online?d.error:d.remote?'远控中'+(d.firmware?' · 固件 '+d.firmware:'')+' · '+(d.language||'TCP')+' 5025'+
+    (d.buffer_capacity!=null?'\n缓冲区 '+d.buffer_count+' / '+d.buffer_capacity:''):
     '仅识别设备'+(d.firmware?' · 固件 '+d.firmware:'')+'\n未启用远控，保留万用表当前设置。');
-  if(await ask('连接设置','填写仪器的局域网地址，未使用的仪器可留空。','保存设置','settingsBox')){
+  if(await ask('设置','填写仪器的局域网地址，未使用的仪器可留空。','保存设置','settingsBox')){
     const scope=$('scopeIP').value.trim(), dmm=$('dmmIP').value.trim();
     const auto_dmm=$('autoDmm').checked;
     if(s.host===scope&&d.host===dmm&&auto_dmm===state.auto_dmm)return;

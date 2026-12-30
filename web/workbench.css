@@ -1,0 +1,314 @@
+/* Desktop shell. Keep these tokens out of the instrument images and panels. */
+:root {
+  color-scheme:dark;
+  --bg:#0b111b; --panel:#141e2c; --chrome:#111a27; --bar:#192535; --field:#0f1723;
+  --line:#29394b; --edge:#3b4e66; --fg:#e8f0fa; --dim:#a2b3c9; --a:#78b8ff;
+  --solid:#246fd1; --on-solid:#fff; --signal:#4bdeae; --red:#ff948e; --gold:#ffc070;
+  --stage:#090e16; --matrix:#243347; --rail:81px; --top:54px; --pad:14px;
+}
+:root:is([data-theme=light],[data-theme=hybrid]) {
+  color-scheme:light;
+  --bg:#dfe5eb; --panel:#fff; --chrome:#f8fafc; --bar:#f0f3f7; --field:#fff;
+  --line:#cbd4df; --edge:#aabaca; --fg:#14273b; --dim:#4e6277; --a:#125cad;
+  --solid:#1465b9; --signal:#08734e; --red:#b2292d; --gold:#925411;
+  --stage:#e9edf2; --matrix:#bac7d6;
+}
+:root[data-theme=hybrid] {
+  --bg:#e1e7ed; --a:#006c78; --solid:#006b77; --stage:#101c28; --matrix:#314152;
+}
+:root[data-theme=contrast] {
+  --bg:#000; --panel:#0a0a0a; --chrome:#000; --bar:#161616; --field:#080808;
+  --line:#5e6268; --edge:#91979f; --fg:#fff; --dim:#d1d5db; --a:#65f6ff;
+  --solid:#65f6ff; --on-solid:#000; --signal:#87ff81; --red:#ff9990; --gold:#ffe474;
+  --stage:#000; --matrix:#343434;
+}
+:root {
+  --tint:color-mix(in srgb,var(--a) 13%,var(--panel));
+  --marked:color-mix(in srgb,var(--a) 46%,var(--line));
+  --fault:color-mix(in srgb,var(--red) 11%,var(--panel));
+  --warn:color-mix(in srgb,var(--gold) 12%,var(--panel));
+}
+body {font-size:13px;font-variant-numeric:tabular-nums}
+body :is(button,.btn,select,input[type=text]):not(:where(#zdsFace *)) {
+  height:32px;border-radius:4px;border-color:var(--edge);background-color:var(--bar);color:var(--fg);
+}
+body :is(select,input[type=text]) {background-color:var(--field)!important}
+body :is(button,.btn,select):not(:where(#zdsFace *)):not(:disabled):hover {
+  background-color:var(--tint);border-color:var(--marked);color:var(--a)
+}
+body button.icon {background:transparent;color:var(--dim)}
+body button.primary,body button.primary:not(:disabled):hover {
+  background:var(--solid);border-color:var(--solid);color:var(--on-solid)
+}
+body button.primary:not(:disabled):hover {filter:brightness(1.12)}
+body button.accent, .group button.on, #frontWide[aria-pressed=true], .cameraModes button[aria-pressed=true] {
+  color:var(--a);background:var(--tint);border-color:var(--marked)
+}
+body :disabled:not(:where(#zdsFace *)) {opacity:.58}
+body button.danger,#cameraStop,#videoToggle.danger,#continuous.active,#frontContinuous.active,
+.group [data-run=Stop].on,.badge.error {
+  color:var(--red);background:var(--fault);border-color:color-mix(in srgb,var(--red) 48%,var(--line))
+}
+.badge.online,.group [data-run=Run].on {
+  color:var(--signal);background:color-mix(in srgb,var(--signal) 10%,var(--panel));
+  border-color:color-mix(in srgb,var(--signal) 40%,var(--line))
+}
+.badge {background:var(--bar);border-radius:3px;font-size:12px}
+.panel,dialog {border-color:var(--line);border-radius:5px}
+.panelhead,dialog .panelhead,#files .panelhead,.values .panelhead {
+  height:43px;background:var(--bar);border-bottom:1px solid var(--line);padding:0 13px
+}
+.panelhead h2 {font-size:14px}
+.panelhead .heading>i {width:18px;height:18px}
+
+/* The device rail stays in view while the user scrolls records or channels. */
+header {position:sticky;top:0;z-index:20;background:var(--chrome);border-color:var(--line)}
+header .shell.head {height:var(--top);width:100%;padding:0 15px;gap:9px;flex-wrap:nowrap}
+header .head .brand {font-size:19px;letter-spacing:-.45px;gap:9px;margin-right:12px}
+.pageLabel {border-left:1px solid var(--edge);padding-left:19px;font-size:15px;white-space:nowrap}
+.head .pageLabel strong {font-weight:600}
+header .head nav {
+  display:flex;position:fixed;left:0;top:calc(var(--top) + 1px);bottom:0;height:auto;
+  width:var(--rail);flex-direction:column;gap:3px;padding:10px 6px 8px;
+  background:var(--chrome);border-right:1px solid var(--line);overflow:auto;scrollbar-width:thin
+}
+header .head nav button {
+  width:100%;height:66px;flex:none;display:flex;flex-direction:column;gap:6px;
+  border:0;background:transparent;color:var(--dim);padding:0;font-size:12px
+}
+header .head nav i {display:flex;width:22px;height:22px}
+header nav i svg {stroke-width:1.6}
+header .head nav button.selected {background:var(--tint);color:var(--a);font-weight:600}
+header nav .selected:after {inset:10px auto 10px -6px;height:auto;width:3px;border-radius:0;background:var(--a)}
+#cameraDot,#recordDot {position:absolute;right:10px;top:10px}
+#openDataRail {margin-top:auto}
+header .head #profileTools {order:0;width:auto;margin:0 6px 0 0;padding:0;gap:6px}
+#profileTools button,#profileTools select {height:30px}
+#profileTools #presetSelect {width:clamp(157px,19vw,315px);font-size:13px}
+#profileTools #presetDelete {width:31px;color:var(--dim);background:transparent;border-color:transparent;padding:0}
+#presetDelete span {display:none}
+#profileTools #presetDelete:not(:disabled):hover {color:var(--red);background:var(--fault)}
+.head #net {font-size:12px;padding:0 15px;white-space:nowrap;border-left:1px solid var(--line);border-right:1px solid var(--line)}
+#net.ok i,#net.ok span::first-letter {color:var(--signal)}
+#exit:hover {color:var(--red);background:var(--fault)}
+
+/* Keep the image, its controls and recording controls on a single desktop. */
+body main.shell,body:has(#front:not([hidden])) main.shell,
+body:has(#front.scopeView:not([hidden])) main.shell {
+  width:auto;max-width:none;margin:0 0 0 var(--rail);padding:var(--pad) var(--pad) 0;
+  min-height:calc(100dvh - var(--top) - 1px);display:flex;flex-direction:column;gap:10px
+}
+#front {padding:0;display:flex;flex-direction:column;flex:1;border:1px solid var(--line);background:var(--panel);border-radius:5px;overflow:hidden}
+.frontbar,.frontfoot {margin:0;height:46px;padding:0 13px;gap:9px;flex:none}
+.frontbar {border-bottom:1px solid var(--line);background:var(--bar)}
+.frontfoot {border-top:1px solid var(--line)}
+#deviceName {color:var(--fg);font-size:14px;letter-spacing:.2px;margin-right:3px;white-space:pre}
+#faceIP {font-size:13px;color:var(--dim)}
+#faceWeb {color:var(--dim);border-color:var(--edge)}
+.frontbar button:not(.icon) {height:30px;background:transparent;color:var(--fg);padding:0 10px;border-color:var(--edge)}
+.frontbar button:not(.icon):not(:disabled):hover {background:var(--tint)!important}
+.frontbar #savePC:not(:disabled) {color:var(--a);background:var(--tint);border-color:var(--marked)}
+kbd {font:11px var(--mono);color:inherit;border-left:1px solid var(--edge);padding-left:9px}
+.frontStage {flex:1;min-height:0;min-width:0;position:relative;grid-template-columns:minmax(0,1fr);
+  padding:9px;overflow:auto;background-color:var(--stage);
+  background-image:radial-gradient(circle at center,color-mix(in srgb,var(--matrix) 52%,transparent) .65px,transparent .95px);
+  background-size:16px 16px;background-position:center}
+#front:not(:fullscreen) .frontStage {--screen-h:calc(100dvh - var(--top) - var(--pad) - 227px)}
+#front:fullscreen .frontStage {--screen-h:calc(100dvh - 114px)}
+#front #wideDisplay {width:min(100%,max(360px,calc(var(--screen-h)*5/3)));aspect-ratio:5/3}
+#wideDisplay :is(#meterScreenWrap,#screenWrap) {outline:1px solid var(--matrix);background:#000}
+#faceDMM,#faceScope {filter:drop-shadow(0 4px 8px #0003)}
+#front:not(:fullscreen) #faceDMM {max-width:min(1550px,max(800px,calc(var(--screen-h)*2.4839)))}
+#front:not(:fullscreen) #faceScope {max-width:min(1800px,max(900px,calc(var(--screen-h)*2.069)))}
+#front:fullscreen {padding:0;border:0;border-radius:0}
+#faceStatus {font-size:13px;color:var(--fg)}
+#frontWide {margin-right:3px}
+.instrumentNote {gap:14px}
+#dmmActions,#scopeActions {gap:7px}
+
+/* Offline states are outside the actual image data. */
+#noScreen.idleScreen, #meterScreenEmpty.idleScreen {
+  gap:8px;background:var(--field);color:var(--dim);padding:6px
+}
+.idleScreen strong {color:var(--fg);font-weight:600;font-size:16px}
+#noScreen.idleScreen>i,#meterScreenEmpty.idleScreen>i {width:54px;height:46px;color:var(--a)}
+.idleScreen>i svg {stroke-width:1.1}
+.idleScreen button {margin-top:9px;font-size:12px}
+#meterScreenEmpty.error #meterScreenMessage {color:var(--gold)}
+#meterInset,#zdsDisplay,[data-theme=hybrid] .idleScreen {
+  --field:#070c13;--bar:#17283b;--edge:#344e68;--fg:#e1edfa;--dim:#98afc7;--a:#81baff;--tint:#1a3756;--marked:#4175a0
+}
+
+/* Recording and status lines. */
+main .dock.panel,#front:not([hidden])~.dock {
+  flex:none;gap:17px;min-height:56px;margin:0;padding:8px 13px;background:var(--panel)
+}
+.dock #recIcon {width:24px;height:24px;color:var(--dim);background:none}
+.dock.recording #recIcon {color:var(--red)}
+.dock .labelblock {min-width:133px;gap:10px}
+.dock .labelblock strong {font-size:13px}
+.dock .labelblock .sub {font-size:11px}
+.dock .actions {gap:7px}
+.dock .recoptions {color:var(--dim);padding-left:18px;gap:17px}
+.dock #record {min-width:113px}
+.dock #interval {width:78px;height:30px}
+.dock .actions button {height:33px;padding:0 15px}
+#videoToggle:not(.danger) i {color:var(--a)}
+main footer,#front:not([hidden])~footer {
+  margin-top:auto;padding:0 3px 8px;line-height:17px;font-size:12px;color:var(--dim)
+}
+#addresses,#addresses span {display:flex;align-items:center;gap:8px}
+#addresses span {font-family:var(--mono),"Microsoft YaHei UI",sans-serif;white-space:pre}
+#addresses span:before {content:"";width:6px;height:6px;border-radius:50%;background:var(--dim)}
+#addresses .connected:before {background:var(--signal)}
+#addresses span+span {border-left:1px solid var(--edge);padding-left:14px;margin-left:6px}
+#clock {font:12px var(--mono)}
+
+/* Monitor, media and dialogs use the same palette as the instrument tabs. */
+.workspace,#camera {gap:10px;margin-bottom:0}
+.workspace {grid-template-columns:minmax(0,1.7fr) minmax(382px,1fr)}
+.workspace .panelhead,#camera .panelhead {margin-bottom:12px}
+.workspace .scopeActions {padding:12px 14px}
+.workspace .meterBody {padding:0 14px 13px}
+.fields {margin:12px 0}
+.trendtitle {padding-top:10px;margin-top:12px}
+.meterButtons button {height:32px}
+.values {margin-top:10px}
+td,th,.fileRow,.fileHint {border-color:var(--line)}
+td,th {padding:7px 16px}
+th,.cameraModes {background:var(--bar)}
+tbody tr:nth-child(even) {background:color-mix(in srgb,var(--bar) 46%,var(--panel))}
+td label {color:var(--ch)}
+[data-theme=light] td label,[data-theme=hybrid] td label {color:color-mix(in srgb,var(--ch) 46%,#111825)}
+tr.off td,.empty strong {color:var(--dim)}
+#cameraStage {background:#090e16;color:#d4e3f6}
+#cameraEmpty,#cameraEmpty :is(strong,b) {color:#b8c9dc}
+#cameraVideoList button {background:var(--field);border-color:var(--line)}
+#cameraVideoList i,#cameraSetup li:before {background:var(--tint)}
+#cameraVideoList button:hover {background:var(--tint);border-color:var(--marked)}
+.lcd {border-radius:4px;background:#09171b}
+.lcd #fresh {color:#78eac2}
+.lcd #fresh.cache {color:#ffcf88}
+[data-theme=hybrid] :is(.plot,.lcd) {background:#0b1825;--dim:#9fb4cb;--line:#2e4053;--signal:#48e4c1}
+[data-theme=hybrid] .plot canvas {padding:0}
+#warning,#serviceNotice,#toast.bad {background:var(--warn);color:var(--gold);border-color:var(--gold)}
+#toast {background:var(--bar);border:1px solid var(--edge);color:var(--fg);border-radius:4px}
+dialog {background:var(--panel);color:var(--fg);border-radius:7px;box-shadow:0 20px 65px #0006}
+dialog::backdrop {background:#040b15a6;backdrop-filter:none}
+dialog .panelhead {margin-bottom:16px;height:48px;padding:0 15px 0 21px}
+dialog .panelhead h2 {font-size:16px}
+dialog p,#settingsBox fieldset div,#appVersion,#currentShots,#mediaHint,#nameLabel,#shotFolderField label,
+#folderDialog label,#mediaExt,#sourceField,#playerTime,#cameraVideoHint,#playerHint {color:var(--dim)}
+#settingsBox fieldset {border-color:var(--edge);border-radius:4px}
+#settingsBox legend {color:var(--a)}
+#dialog:has(#settingsBox:not([hidden])) {max-width:min(570px,95vw)}
+#settingsShots {flex-wrap:wrap}
+.preferences {margin-top:10px;display:grid;grid-template-columns:1.12fr 1fr;gap:10px}
+#themeName {font-size:12px;color:var(--a)}
+body:has(#themeDialog[open]) #dialog {visibility:hidden}
+body:has(#themeDialog[open]) #dialog::backdrop {background:transparent}
+#themeDialog::backdrop {background:#040b154f}
+#settingsBox .preferences button {padding:0 7px}
+@media(max-width:470px){.preferences {grid-template-columns:1fr}}
+.filename,.playerControls {background:var(--field);border-color:var(--edge)}
+#mediaError,#folderError,#themeError {color:var(--red)}
+#presetName {color:var(--fg)}
+#themeDialog {max-width:min(450px,94vw);max-height:94dvh;overflow:auto}
+#themeDialog p {margin:14px 0 0;font-size:13px}
+#themeOptions {display:grid;grid-template-columns:1fr 1fr;gap:11px}
+#themeOptions button {
+  display:grid;grid-template-columns:1fr 16px;grid-template-rows:66px 21px;gap:7px;
+  height:auto;text-align:left;border-radius:5px;padding:9px;background:var(--panel);border:1px solid var(--edge)
+}
+#themeOptions button[aria-pressed=true] {border-color:var(--a);outline:1px solid var(--a);color:var(--a)}
+#themeOptions button[aria-pressed=false] i {display:none}
+#themeOptions button:focus-visible {outline-offset:2px}
+#themeOptions .sample {
+  width:100%;height:100%;grid-column:1/-1;position:relative;overflow:hidden;
+  background:var(--samplePanel);border:1px solid var(--sampleEdge);border-radius:3px
+}
+.sample:before {
+  content:"";position:absolute;inset:0;background:
+    linear-gradient(var(--sampleAccent) 0 0) 4px 14px/10px 9px no-repeat,
+    linear-gradient(var(--sampleAccent) 0 0) calc(100% - 6px) calc(100% - 4px)/24% 6px no-repeat,
+    linear-gradient(var(--sampleEdge) 0 0) 0 0/100% 10px no-repeat,
+    linear-gradient(var(--sampleEdge) 0 0) 0 0/18px 100% no-repeat,
+    linear-gradient(var(--sampleStage) 0 0) 23px 14px/calc(100% - 28px) calc(100% - 28px) no-repeat
+}
+.sample:after {
+  content:"";position:absolute;inset:21px 9px 21px 27px;background:var(--sampleAccent);
+  clip-path:polygon(0 60%,16% 60%,16% 10%,45% 10%,45% 84%,68% 84%,68% 22%,84% 22%,84% 53%,100% 53%,100% 60%,82% 60%,82% 29%,70% 29%,70% 91%,43% 91%,43% 17%,18% 17%,18% 67%,0 67%)
+}
+[data-palette=navy] {--samplePanel:#172437;--sampleEdge:#30445f;--sampleStage:#080f19;--sampleAccent:#75baff}
+[data-palette=light] {--samplePanel:#fff;--sampleEdge:#ccd5e2;--sampleStage:#e8edf4;--sampleAccent:#2565b5}
+[data-palette=hybrid] {--samplePanel:#ecf3f7;--sampleEdge:#becfd7;--sampleStage:#0d1e2c;--sampleAccent:#10b99d}
+[data-palette=contrast] {--samplePanel:#101010;--sampleEdge:#404040;--sampleStage:black;--sampleAccent:#65f6ff}
+
+@media(max-width:1240px){
+  :root {--rail:73px;--pad:10px}
+  .head #net {display:none}
+  .frontbar kbd {display:none}
+  #profileTools #presetSelect {width:175px}
+  .workspace {grid-template-columns:minmax(0,1.4fr) minmax(355px,1fr)}
+  .dock .actions button {padding:0 10px}
+  .heading a {font-size:11px}
+  #liveShots i {display:none}
+}
+@media(max-width:1100px){
+  .head .pageLabel,#faceWeb,.instrumentNote #faceExtra {display:none}
+  .workspace {grid-template-columns:minmax(0,1fr)}
+  .dock .recoptions {padding-left:12px;gap:10px;order:initial;width:auto}
+  .dock .labelblock {min-width:100px}
+  .dock #recIcon {display:none}
+  main .dock.panel,#front:not([hidden])~.dock {gap:10px}
+  #front:not(:fullscreen) #faceScope,#front:not(:fullscreen) #faceDMM {min-width:0}
+  .head .brand img {width:25px;height:25px}
+}
+@media(max-width:955px){
+  #profileTools #presetSelect {width:145px}
+  .frontbar {gap:6px;padding:0 9px}
+  .frontbar button:not(.icon) {padding:0 7px;font-size:12px}
+  #deviceName {font-size:12px}
+  .dock .actions button {font-size:12px;padding:0 8px;gap:4px}
+  .dock #record {min-width:0}
+  .dock .actions button i {display:none}
+  .dock .recoptions {font-size:12px;gap:8px;padding-left:0}
+  #front .frontfoot {padding:0 8px}
+  #front .frontfoot button {font-size:12px;padding:0 7px}
+  .head #net {display:none!important}
+}
+@media(max-width:835px){
+  :root {--rail:0px;--top:45px;--pad:8px}
+  header {position:static}
+  header .shell.head {height:auto;min-height:var(--top);flex-wrap:wrap;padding:6px;gap:4px}
+  header .head .brand {display:flex;font-size:17px;gap:6px;margin:0}
+  header .head nav {position:static;flex-direction:row;width:100%;order:10;height:33px;border:0;
+    padding:0;gap:2px;justify-content:space-between}
+  header .head nav button {font-size:12px;height:100%;width:auto;padding:0 4px;flex:auto}
+  header .head nav button i,header nav .selected:after {display:none}
+  #cameraDot,#recordDot {top:2px;right:3px}
+  .frontbar,.frontfoot {height:auto;min-height:45px;flex-wrap:wrap;padding:6px}
+  #front .frontfoot {padding:6px 8px}
+  #front:not(:fullscreen) .frontStage {--screen-h:calc(100dvh - 359px)}
+  #deviceName,#faceIP {display:none}
+  #front .frontbar .grow {flex-basis:auto}
+  .dock .recoptions {order:3;width:100%}
+  header .head #profileTools {width:100%;order:12;justify-content:flex-start}
+  #profileTools #presetSelect {flex:1;max-width:none}
+  #profileTools button {padding:0 7px}
+  #openDataRail {display:none}
+  .frontStage {padding:4px}
+  .dock .actions {margin:0}
+  #addresses span {font-size:11px}
+}
+@media(max-width:480px){
+  #openShots,#clock {display:none}
+  #themeOptions button {grid-template-rows:51px 21px}
+  .dock .labelblock {min-width:0}
+  .dock .actions button {padding:0 5px;font-size:11.5px}
+  .dock .actions {gap:4px}
+  #front .frontbar {gap:3px}
+  #front .frontbar button:not(.icon) {padding:0 5px}
+  .frontbar button.icon {width:25px}
+  #front #dmmActions {flex-wrap:wrap}
+}

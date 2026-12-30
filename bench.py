@@ -35,12 +35,14 @@ from measurements import Recorder, validate_interval
 from presets import Presets, ui_settings, valid_name
 from updates import VERSION, check_update, version_info
 from phone_camera import PhoneCamera
+from bench_storage import data_home, import_portable
 
 HERE = Path(__file__).resolve().parent
-HOME = Path(sys.executable).parent if getattr(sys, 'frozen', False) else HERE
+PROGRAM = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else HERE
 WWW = HERE / 'web'
 DEFAULTS = {'scope': '', 'dmm': ''}
 PORT = 17605
+THEMES = ('navy', 'light', 'hybrid', 'contrast')
 
 
 def launch(func, *args):
@@ -275,16 +277,21 @@ def screen_image(host):
 
 
 class Bench:
-    def __init__(self, home=HOME, drivers=None, *, auto=None):
+    def __init__(self, home=None, drivers=None, *, auto=None):
+        if home is None:
+            home = data_home(PROGRAM)
         self.home = home
         self.settings = home / 'devices.json'
         self.display_file = home / 'display.json'
         self.wide = dict(scope=False, dmm=False)
+        self.theme = THEMES[0]
         try:
             if not self.display_file.is_symlink() and self.display_file.stat().st_size <= 1024:
                 values = json.loads(self.display_file.read_text('utf-8'))
                 if isinstance(values, dict):
                     self.wide = {key: values.get(key) is True for key in self.wide}
+                    if values.get('theme') in THEMES:
+                        self.theme = values['theme']
         except (OSError, ValueError):
             pass
         hosts = DEFAULTS
@@ -357,6 +364,7 @@ class Bench:
             data = self.basic()
             data['auto_dmm'] = self.auto_dmm
             data['wide'] = self.wide.copy()
+            data['theme'] = self.theme
             history = self.devices['dmm'].history.copy()
             data['trend'] = [p for p in history if p[0] > since and p[0] > time.time() - 300]
             data['record'] = dict(self.rec.status(), linked_meter=self.linked_meter)
@@ -621,6 +629,9 @@ class Bench:
                 self.window.restore()
                 self.window.show()
             return {'ok': self.window is not None}
+        if path == '/api/data/open':
+            os.startfile(str(self.home))
+            return {'ok': True}
         if path == '/api/camera/start':
             self.camera.start(data.get('host'))
             return self.camera.details()
@@ -735,18 +746,24 @@ class Bench:
                 with self.lock:
                     self.rec.stop()
                 self.stop_linked()
-            elif path == '/api/display/wide':
-                key, enabled = data.get('device'), data.get('enabled')
-                if key not in ('dmm', 'scope') or type(enabled) is not bool:
-                    raise ValueError('无效的宽屏设置')
-                values = {**self.wide, key: enabled}
+            elif path in ('/api/display/wide', '/api/display/theme'):
+                values, theme = self.wide.copy(), self.theme
+                if path == '/api/display/wide':
+                    key, enabled = data.get('device'), data.get('enabled')
+                    if key not in ('dmm', 'scope') or type(enabled) is not bool:
+                        raise ValueError('无效的宽屏设置')
+                    values[key] = enabled
+                else:
+                    theme = data.get('theme')
+                    if theme not in THEMES:
+                        raise ValueError('无效的界面主题')
                 with tempfile.NamedTemporaryFile(dir=self.home, delete=False) as tmp:
-                    tmp.write(json.dumps(values).encode())
+                    tmp.write(json.dumps(dict(values, theme=theme)).encode())
                 try:
                     Path(tmp.name).replace(self.display_file)
                 finally:
                     Path(tmp.name).unlink(missing_ok=True)
-                self.wide = values
+                self.wide, self.theme = values, theme
             elif path == '/api/devices':
                 hosts = check_addresses(data)
                 auto = data.get('auto_dmm', self.auto_dmm)
@@ -809,6 +826,7 @@ ASSETS = {'/': ('index.html', 'text/html; charset=utf-8'),
           '/media.js': ('media.js', 'text/javascript; charset=utf-8'),
           '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
           '/style.css': ('style.css', 'text/css; charset=utf-8'),
+          '/workbench.css': ('workbench.css', 'text/css; charset=utf-8'),
           '/icon.svg': ('icon.svg', 'image/svg+xml')}
 for script in ('panels', 'zds', 'camera', 'meter-live'):
     ASSETS['/'+script+'.js'] = (script+'.js', 'text/javascript; charset=utf-8')
@@ -876,6 +894,7 @@ class Handler(BaseHTTPRequestHandler):
             asset, mime = ASSETS[path]
             if path == '/':
                 page = (WWW / asset).read_bytes()
+                page = page.replace(b'data-theme="navy"', b'data-theme="' + app.theme.encode('ascii') + b'"', 1)
                 for part in ('dmm', 'zds'):
                     page = page.replace(('<!--'+part+'-->').encode(), (WWW / (part+'.html')).read_bytes())
                 return self.send_bytes(page, mime)
@@ -994,11 +1013,47 @@ def desktop(app, url):
         app.quit.set()
 
 
+@contextlib.contextmanager
+def installation_in_use(installed):
+    """Let Setup and Uninstall detect the installed app without stopping acquisition."""
+    if not installed or os.name != 'nt':
+        yield
+        return
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    create = kernel.CreateMutexW
+    create.argtypes = (wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR)
+    create.restype = wintypes.HANDLE
+    close = kernel.CloseHandle
+    close.argtypes = (wintypes.HANDLE,)
+    handle = create(None, False, r'Local\BenchView.UserInstall.Running')
+    if not handle:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        yield
+    finally:
+        close(handle)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--port', type=int, default=PORT)
     p.add_argument('--no-browser', action='store_true')
+    p.add_argument('--import-portable', type=Path, metavar='DIRECTORY',
+                   help='首次安装时复制便携版数据，不启动仪器服务')
     args = p.parse_args()
+    home = data_home(PROGRAM)
+    with installation_in_use(home != PROGRAM):
+        if args.import_portable is not None:
+            if home == PROGRAM:
+                raise ValueError('请在安装版中导入便携版数据')
+            import_portable(args.import_portable, home)
+            return
+        serve(args, home)
+
+
+def serve(args, home):
     addr = ('127.0.0.1', args.port)
     url = 'http://%s:%s/' % addr
     try:
@@ -1018,7 +1073,7 @@ def main():
             conn.close()
         return
     with server:
-        app = server.app = Bench()
+        app = server.app = Bench(home)
         try:
             launch(server.serve_forever)
             if not args.no_browser:
@@ -1039,5 +1094,6 @@ if __name__ == '__main__':
     except Exception as e:
         if not sys.stderr and os.name == 'nt':
             import ctypes
-            ctypes.windll.user32.MessageBoxW(0, '启动失败，' + str(e), 'BenchView', 16)
+            ctypes.windll.user32.MessageBoxW(0, str(e), 'BenchView', 16)
+            sys.exit(1)
         raise

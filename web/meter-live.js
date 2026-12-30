@@ -76,7 +76,7 @@
     if(host!==d?.host){stop();host=d?.host;problem=''}
     if(!visible()||failed||!d?.online){
       if(running)stop();
-      placeholder(failed?'本机服务已断开':d&&!d.online?'万用表离线，等待连接…':'正在连接万用表…');
+      placeholder(failed?'本机服务已断开':d&&!d.online?d.host?d.error||'万用表离线，等待连接…':'请先设置万用表 IP 地址':'正在连接万用表…');
       return;
     }
     if(problem){placeholder(problem,true);return}

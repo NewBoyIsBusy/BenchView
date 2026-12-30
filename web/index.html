@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="navy">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="/panels.css">
 <link rel="stylesheet" href="/meter-live.css">
 <link rel="stylesheet" href="/camera.css">
+<link rel="stylesheet" href="/workbench.css">
 <script defer src="/zds.js"></script>
 <script defer src="/app.js"></script>
 <script defer src="/media.js"></script>
@@ -20,12 +21,14 @@
 </head>
 <body>
 <header><div class="shell head">
-  <div class="brand"><img src="icon.svg" alt="" width="33" height="33">BenchView</div>
-  <nav><button id="navDMM" class="selected"><i data-i="meter"></i>万用表</button>
+  <div class="brand"><img src="icon.svg" alt="" width="27" height="27">BenchView</div>
+  <div class="pageLabel"><strong id="pageName">万用表</strong></div>
+  <nav aria-label="工作区"><button id="navDMM" class="selected"><i data-i="meter"></i>万用表</button>
   <button id="navScope"><i data-i="wave"></i>示波器</button>
   <button id="navLive"><i data-i="monitor"></i>双机监测</button>
   <button id="navCamera"><i data-i="camera"></i>手机拍摄<b id="cameraDot" hidden></b></button>
-  <button id="navFiles"><i data-i="folder"></i>数据记录<b id="recordDot" hidden></b></button></nav>
+  <button id="navFiles"><i data-i="folder"></i>数据记录<b id="recordDot" hidden></b></button>
+  <button id="openDataRail" title="在电脑上打开 BenchView 数据目录"><i data-i="disk"></i>数据目录</button></nav>
   <div class="grow"></div>
   <div id="profileTools">
     <button id="presetSave" title="将当前参数保存成命名设置" disabled><i data-i="save"></i>保存设置</button>
@@ -34,20 +37,21 @@
     <button id="presetDelete" title="删除设置" aria-label="删除设置" disabled><i data-i="trash"></i><span>删除设置</span></button>
   </div>
   <span id="net" class="muted" title="示波器和万用表在线数量"><i data-i="wifi"></i><span>正在连接</span></span>
-  <button class="icon" id="settings" title="连接设置" aria-label="连接设置"><i data-i="settings"></i></button>
+  <button class="icon" id="settings" title="设置 · 仪器连接、主题和数据目录" aria-label="设置"><i data-i="settings"></i></button>
   <button class="icon" id="exit" title="退出上位机" aria-label="退出上位机"><i data-i="power"></i></button>
 </div></header>
 <div id="serviceNotice" hidden>与本机服务的连接已断开，数据已暂停刷新。请重新启动 BenchView。</div>
 <main class="shell">
 <section id="front">
  <div class="frontbar">
+   <strong id="deviceName">DMM6500</strong>
    <span id="faceOnline" class="badge">连接中</span>
    <span id="faceIP"></span>
    <a id="faceWeb" target="_blank" rel="noreferrer">原机网页<i data-i="external"></i></a>
    <div class="grow"></div>
    <button id="setShots" data-shot-settings><i data-i="folder"></i>设置截图目录</button>
    <button id="openShots" title="打开截图目录" aria-label="打开截图目录">打开目录</button>
-   <button id="savePC" disabled><i data-i="camera"></i>截图到电脑</button>
+   <button id="savePC" disabled><i data-i="camera"></i>截图到电脑<kbd>Ctrl S</kbd></button>
    <button id="faceExpand" class="icon" title="面板全屏" aria-label="面板全屏"><i data-i="expand"></i></button>
  </div>
  <div class="frontStage">
@@ -204,7 +208,7 @@
   </div>
   <div id="screenWrap">
    <img alt="致远示波器实时屏幕" id="screen" hidden>
-   <div id="noScreen"><i data-i="wave"></i><div>正在连接示波器…</div></div>
+   <div id="noScreen" class="idleScreen"><i data-i="scopeOutline"></i><strong>示波器</strong><div id="scopeScreenMessage">正在连接示波器…</div><button data-connect hidden><i data-i="settings"></i>连接设置</button></div>
   </div>
   <div class="scopeActions">
    <div class="group">
@@ -227,9 +231,11 @@
    <div class="meterDisplay">
     <div id="meterScreenWrap">
      <img id="dmmScreen" alt="DMM6500 实时原屏" hidden>
-     <div id="meterScreenEmpty" role="status">
-      <i data-i="meter"></i>
+     <div id="meterScreenEmpty" class="idleScreen" role="status">
+      <i data-i="meterOutline"></i>
+      <strong>万用表</strong>
       <span id="meterScreenMessage">等待连接万用表…</span>
+      <button data-connect hidden><i data-i="settings"></i>连接设置</button>
       <button id="meterScreenRetry" hidden><i data-i="refresh"></i>重试</button>
      </div>
     </div>
@@ -279,8 +285,22 @@
  <div id="fileList"></div>
  <p class="muted fileHint">MP4 保存在「录像」目录，CSV 保存在 records 目录。录制结束后可在此播放，旧记录的截图仍可打包导出。</p>
 </section>
-<footer><span id="addresses"></span><span id="clock"></span></footer>
+<footer><span id="addresses"><span id="footDmm"></span><span id="footScope"></span></span><span class="grow"></span><span id="clock"></span></footer>
 </main>
+<dialog id="themeDialog" aria-labelledby="themeTitle">
+ <div class="panelhead"><h2 id="themeTitle">界面主题</h2><div class="grow"></div><button id="themeClose" class="icon" aria-label="关闭"><i data-i="close"></i></button></div>
+ <div class="dialogbody">
+  <div id="themeOptions" role="group" aria-label="选择主题">
+   <button data-palette="navy"><span class="sample"></span><span>深蓝</span><i data-i="tick"></i></button>
+   <button data-palette="light"><span class="sample"></span><span>浅灰</span><i data-i="tick"></i></button>
+   <button data-palette="hybrid"><span class="sample"></span><span>明暗混合</span><i data-i="tick"></i></button>
+   <button data-palette="contrast"><span class="sample"></span><span>高对比黑</span><i data-i="tick"></i></button>
+  </div>
+  <p>点击预览。仪器原屏、照片和录像保持原色。</p>
+  <div id="themeError" role="alert" hidden></div>
+  <div class="mediaActions"><div class="grow"></div><button id="themeCancel">取消</button><button class="primary" id="themeSave">应用主题</button></div>
+ </div>
+</dialog>
 <dialog id="dialog">
  <div class="panelhead"><h2 id="dialogTitle"></h2><div class="grow"></div><button class="icon" id="closeDialog" aria-label="关闭"><i data-i="close"></i></button></div>
  <div class="dialogbody">
@@ -297,6 +317,10 @@
     <div>沿用当前档位和量程。若触发任务正在运行，只读取缓存。此选项在下次启动或更换万用表地址时生效。</div>
    </fieldset>
    <div id="settingsShots"><span id="currentShots"></span><button data-shot-settings><i data-i="folder"></i>设置截图目录</button></div>
+   <div class="preferences">
+    <button id="themeButton" aria-haspopup="dialog"><i data-i="theme"></i>界面主题<span id="themeName"></span></button>
+    <button id="openData"><i data-i="disk"></i>打开数据目录</button>
+   </div>
    <div id="versionRow">
     <strong id="appVersion">BenchView</strong>
     <button id="checkUpdate" title="连接 GitHub 检查正式版本"><i data-i="refresh"></i><span>检查更新</span></button>

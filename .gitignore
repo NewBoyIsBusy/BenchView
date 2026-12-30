@@ -7,6 +7,10 @@
 !/*.py
 !/requirements.txt
 !/build.ps1
+!/installer/
+/installer/*
+!/installer/BenchView.nsi
+!/installer/build.ps1
 !/README.md
 !/使用说明.md
 !/LICENSE

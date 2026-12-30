@@ -338,11 +338,13 @@
   function navigate(tab) {
     view=tab;
     const physical=tab==='DMM'||tab==='Scope';
+    text('pageName',$('nav'+tab).textContent.trim());
+    text('deviceName',tab==='Scope'?'ZLG  ZDS3024 Plus':'KEITHLEY  DMM6500');
     show('front',physical);show('files',tab==='Files');show('live',tab==='Live');
     show('camera',tab==='Camera');show('profileTools',tab!=='Camera');
     show('dmmActions',tab==='DMM');show('scopeActions',tab==='Scope');
     $('front').classList.toggle('scopeView',tab==='Scope');
-    all('nav button').forEach(btn=>{
+    all('nav button[id^="nav"]').forEach(btn=>{
       btn.classList.toggle('selected',btn.id==='nav'+tab);btn.setAttribute('aria-pressed',String(btn.id==='nav'+tab))
     });
     if(tab==='Files')listFiles();

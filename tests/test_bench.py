@@ -137,6 +137,25 @@ class BenchHTTPTests(unittest.TestCase):
         return self.request("/api/control", dict(device=key, action=action, value=value,
                                                 host=self.app.devices[key].host), code)
 
+    def test_theme_and_wide_settings_survive_each_other(self):
+        route = '/api/display/theme'
+        self.assertEqual(self.request('/api/state')['theme'], 'navy')
+        for theme in bench.THEMES:
+            self.assertEqual(self.request(route, dict(theme=theme))['theme'], theme)
+            self.assertIn(f'data-theme="{theme}"'.encode(), self.request('/'))
+        self.request('/api/display/wide', dict(device='dmm', enabled=True))
+        self.request(route, dict(theme='unknown'), 400)
+        other = bench.Bench(self.app.home, (self.scope.connect, self.dmm.connect), auto=False)
+        self.addCleanup(other.close)
+        self.assertEqual(other.theme, 'contrast')
+        self.assertEqual(other.wide, dict(scope=False, dmm=True))
+        self.assertFalse(self.scope.commands or self.dmm.commands)
+
+    def test_open_data_is_fixed_to_this_bench(self):
+        with patch('bench.os.startfile', create=True) as launch:
+            self.request('/api/data/open', {'folder': 'unexpected'})
+            launch.assert_called_once_with(str(self.app.home))
+
     def test_wide_view_remembers_each_instrument_without_controlling_it(self):
         route = '/api/display/wide'
         self.assertEqual(self.request('/api/state')['wide'], dict(scope=False, dmm=False))
